@@ -106,6 +106,53 @@ class GenerationEngineTest {
         assertFalse(withEmptyList.contains("first-connector") || withEmptyList.contains("second_plugin"));
     }
 
+    /**
+     * Class-level check: every build system declares the same Operaton artifacts as the Maven
+     * build for the same project type and deployment target, so a Gradle project never silently
+     * lacks a module (e.g. the webapp) that the Maven project ships. BOM imports are excluded.
+     */
+    @ParameterizedTest(name = "Operaton artifact parity: {0} x {1} x {2}")
+    @MethodSource("allCombinations")
+    void gradle_builds_declare_same_operaton_artifacts_as_maven(ProjectType projectType, BuildSystem buildSystem,
+                                                                DeploymentTarget deploymentTarget) throws Exception {
+        var expected = operatonArtifacts(buildFile(projectType, BuildSystem.MAVEN, deploymentTarget, null));
+        var actual = operatonArtifacts(buildFile(projectType, buildSystem, deploymentTarget, null));
+        assertFalse(expected.isEmpty(), "the Maven build declares Operaton artifacts");
+        assertEquals(expected, actual, buildSystem + " must declare the same Operaton artifacts as Maven");
+    }
+
+    private static java.util.Set<String> operatonArtifacts(String buildFile) {
+        var matcher = java.util.regex.Pattern.compile("\\boperaton-[a-z0-9-]+").matcher(buildFile);
+        var artifacts = new java.util.TreeSet<String>();
+        while (matcher.find()) {
+            // BOMs only manage versions; Gradle process archives pin the engine version instead
+            if (!matcher.group().endsWith("-bom")) {
+                artifacts.add(matcher.group());
+            }
+        }
+        return artifacts;
+    }
+
+    @ParameterizedTest(name = "ProcessApp {0} — demo admin user and task filter")
+    @MethodSource("processApplicationCombinations")
+    void process_application_configures_admin_user_and_filter(BuildSystem buildSystem) throws Exception {
+        var config = ProjectConfig.builder()
+                .groupId("com.example")
+                .artifactId("my-process")
+                .projectName("My Process")
+                .projectType(ProjectType.PROCESS_APPLICATION)
+                .buildSystem(buildSystem)
+                .build();
+        byte[] zip = engine.generate(config);
+        String properties = readZipEntry(zip, "src/main/resources/application.properties");
+        assertTrue(properties.contains("\noperaton.bpm.admin-user.id=admin\n"), properties);
+        assertTrue(properties.contains("\noperaton.bpm.admin-user.password=admin\n"), properties);
+        assertTrue(properties.contains("\noperaton.bpm.filter.create=All Tasks"), properties);
+        String readme = readZipEntry(zip, "README.md");
+        assertTrue(readme.contains("demo user `admin` / `admin`"), readme);
+        assertFalse(readme.contains("asked to set up an admin user"), "README must match the preconfigured admin user");
+    }
+
     private static String rendered(BuildSystem buildSystem, MavenDependency dependency) {
         return switch (buildSystem) {
             case MAVEN -> "\n    <dependency>\n"

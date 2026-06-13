@@ -33,7 +33,7 @@ dependencyManagement {
 }
 
 dependencies {
-    implementation("org.operaton.bpm.springboot:operaton-bpm-spring-boot-starter")
+    implementation("org.operaton.bpm.springboot:operaton-bpm-spring-boot-starter-webapp")
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     runtimeOnly("com.h2database:h2")@for(var dependency : config.dependencies())
