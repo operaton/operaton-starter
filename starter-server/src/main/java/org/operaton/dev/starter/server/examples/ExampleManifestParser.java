@@ -29,6 +29,7 @@ public class ExampleManifestParser {
     private static final Logger log = LoggerFactory.getLogger(ExampleManifestParser.class);
     private static final int CODE_POINT_LIMIT = 256 * 1024; // 256 KB
     private static final java.util.Set<String> KINDS = java.util.Set.of("example", "connector", "plugin", "client-sdk");
+    private static final java.util.Set<String> COORDINATE_TYPES = java.util.Set.of("maven", "npm", "pypi", "crates", "go");
     private static final String REQUIRED_API_VERSION_PREFIX = "operaton-starter/v1";
 
     /**
@@ -162,7 +163,8 @@ public class ExampleManifestParser {
         return new ParsedManifest.Example(id, title, shortDescription, path, tags,
                 icon, longDescription, buildSystem, runtime, operatonVersion, javaVersion,
                 complexity, integrations, bpmnConcepts, requires, authors,
-                license, documentationUrl, demoVideoUrl, screenshots, lastUpdated, kind);
+                license, documentationUrl, demoVideoUrl, screenshots, lastUpdated, kind,
+                parseCoordinates(exampleMap));
     }
 
     /**
@@ -236,6 +238,27 @@ public class ExampleManifestParser {
                 }
             } else if (tag != null) {
                 result.add(new ParsedManifest.Tag(tag.toString(), null));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Parses install coordinates; entries with an unknown type or no name are dropped.
+     */
+    private List<ParsedManifest.Coordinate> parseCoordinates(Map<String, Object> exampleMap) {
+        if (!(exampleMap.get("coordinates") instanceof List<?> list)) {
+            return List.of();
+        }
+        List<ParsedManifest.Coordinate> result = new ArrayList<>();
+        for (Object c : list) {
+            if (c instanceof Map<?, ?> m && m.get("type") != null && m.get("name") != null
+                    && COORDINATE_TYPES.contains(m.get("type").toString())) {
+                result.add(new ParsedManifest.Coordinate(
+                        m.get("type").toString(),
+                        m.get("name").toString(),
+                        m.get("label") != null ? m.get("label").toString() : null,
+                        m.get("version") != null ? m.get("version").toString() : null));
             }
         }
         return result;

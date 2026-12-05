@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.operaton.dev.starter.server.config.StarterProperties;
 import org.operaton.dev.starter.server.model.Author;
+import org.operaton.dev.starter.server.model.Coordinate;
 import org.operaton.dev.starter.server.model.Example;
 import org.operaton.dev.starter.server.model.Tag;
 import org.operaton.dev.starter.server.model.TagCategory;
@@ -234,6 +235,12 @@ public class ExampleRepositoryLoader {
                             .demoVideoUrl(parsedEx.demoVideoUrl())
                             .screenshots(parsedEx.screenshots().isEmpty() ? null : parsedEx.screenshots());
 
+                    if (!parsedEx.coordinates().isEmpty()) {
+                        example.coordinates(parsedEx.coordinates().stream()
+                                .map(c -> new Coordinate().type(Coordinate.TypeEnum.fromValue(c.type()))
+                                        .name(c.name()).label(c.label()).version(c.version()))
+                                .toList());
+                    }
                     if (parsedEx.buildSystem() != null) {
                         try { example.buildSystem(Example.BuildSystemEnum.fromValue(parsedEx.buildSystem())); }
                         catch (IllegalArgumentException e) { log.debug("Unknown buildSystem value: {}", parsedEx.buildSystem()); }

@@ -26,6 +26,17 @@ public record ParsedManifest(
             String category
     ) {}
 
+    /**
+     * Install coordinates of an extension: {@code type} is maven, npm, pypi, crates or go;
+     * {@code name} is {@code groupId:artifactId} for maven, otherwise the package/module name.
+     */
+    public record Coordinate(
+            String type,
+            String name,
+            String label,
+            String version
+    ) {}
+
     public record Example(
             String id,
             String title,
@@ -48,7 +59,8 @@ public record ParsedManifest(
             String demoVideoUrl,
             List<String> screenshots,
             String lastUpdated,
-            String kind
+            String kind,
+            List<Coordinate> coordinates
     ) {
         /** Kind of a gallery entry: example (default), connector, plugin or client-sdk. */
         public static final String DEFAULT_KIND = "example";
@@ -62,7 +74,7 @@ public record ParsedManifest(
                 String demoVideoUrl, List<String> screenshots, String lastUpdated) {
             this(id, title, shortDescription, path, tags, icon, longDescription, buildSystem, runtime,
                     operatonVersion, javaVersion, complexity, integrations, bpmnConcepts, requires, authors,
-                    license, documentationUrl, demoVideoUrl, screenshots, lastUpdated, DEFAULT_KIND);
+                    license, documentationUrl, demoVideoUrl, screenshots, lastUpdated, DEFAULT_KIND, List.of());
         }
 
         /**

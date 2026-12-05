@@ -327,4 +327,26 @@ class ExampleManifestParserTest {
         assertEquals("connector", m.examples().get(0).kind());
         assertEquals("client-sdk", m.examples().get(1).kind());
     }
+
+    @Test
+    void coordinatesAreParsedAndInvalidOnesDropped() throws ManifestRejected {
+        String yaml = """
+                apiVersion: operaton-starter/v1
+                extensions:
+                  - id: pdf
+                    kind: connector
+                    title: PDF
+                    shortDescription: d
+                    coordinates:
+                      - { type: maven, name: "g:a" }
+                      - { type: maven, name: "g:a-starter", label: "Spring Boot starter", version: "1.0.0" }
+                      - { type: rpm, name: "x" }
+                      - { type: npm }
+                """;
+        var c = parser.parse(yaml.getBytes(StandardCharsets.UTF_8), "o/r", "sha").examples().getFirst().coordinates();
+        assertEquals(2, c.size());
+        assertEquals("g:a", c.get(0).name());
+        assertEquals("Spring Boot starter", c.get(1).label());
+        assertEquals("1.0.0", c.get(1).version());
+    }
 }
