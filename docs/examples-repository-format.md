@@ -77,12 +77,39 @@ Both lists share the entry schema below. The gallery shows them together with ki
 (All / Examples / Connectors / Plugins / Client SDKs) and a search across title, id, description, tags and integrations.
 The default registry includes `kthoms/operaton-extensions`.
 
+### Install coordinates for extensions
+
+Connectors, plugins and client SDKs are libraries, not projects, so alongside the downloadable source an entry
+should say how to depend on it:
+
+```yaml
+extensions:
+  - id: pdf
+    kind: connector
+    title: "PDF connector"
+    shortDescription: "Generate PDF documents from templates ..."
+    path: connectors/pdf
+    coordinates:
+      - { type: maven, name: "io.github.kthoms.operaton.connector.pdf:pdf-connector" }
+      - { type: maven, name: "io.github.kthoms.operaton.connector.pdf:pdf-connector-spring-boot-starter", label: "Spring Boot starter" }
+  - id: go
+    kind: client-sdk
+    title: "Go External Task Client"
+    shortDescription: "..."
+    path: clients/go
+    coordinates:
+      - { type: go, name: "github.com/kthoms/operaton-extensions/clients/go" }
+```
+
+Coordinates with an unknown `type` or without a `name` are ignored.
+
 ### Example Entry
 
 | Field | Required | Type | Notes |
 |-------|----------|------|-------|
 | `id` | yes | slug | Unique within the repo, `[a-z0-9-]+`, e.g., `leave-request-spring-boot` |
 | `kind` | no | enum | `example` (default), `connector`, `plugin` or `client-sdk`. Required for entries under `extensions:` |
+| `coordinates` | no | list of `{type, name, label?, version?}` | How to install an extension. `type` is `maven` (`name` = `groupId:artifactId`), `npm`, `pypi`, `crates` or `go` (`name` = package/module). `version` is optional; when omitted the gallery tells users to consult the documentation. The gallery renders a ready-to-copy snippet per coordinate under "Install & details". Intended for `connector`, `plugin` and `client-sdk` entries |
 | `title` | yes | string | Display name, e.g., `"Leave Request (Spring Boot)"` |
 | `icon` | no | emoji or path | Single emoji char (e.g., `📝`), or repo-relative path to SVG/PNG ≤ 64×64 |
 | `path` | no | path | Relative to the directory containing this descriptor. Omit (or use `.`) to mean "the same directory as this descriptor". No `..`, no leading `/`. |
