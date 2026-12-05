@@ -300,4 +300,31 @@ class ExampleManifestParserTest {
         assertThrows(ManifestRejected.class, () ->
                 parser.parse(yaml.getBytes(StandardCharsets.UTF_8), "owner/repo", "abc123"));
     }
+
+    @Test
+    void examplesDefaultToKindExample() throws ManifestRejected {
+        String yaml = """
+                apiVersion: operaton-starter/v1
+                examples:
+                  - { id: a, title: A, shortDescription: d }
+                """;
+        var m = parser.parse(yaml.getBytes(StandardCharsets.UTF_8), "o/r", "sha");
+        assertEquals("example", m.examples().getFirst().kind());
+    }
+
+    @Test
+    void extensionsListParsesKinds() throws ManifestRejected {
+        String yaml = """
+                apiVersion: operaton-starter/v1
+                extensions:
+                  - { id: pdf, kind: connector, title: PDF, shortDescription: d, path: connectors/pdf }
+                  - { id: go, kind: client-sdk, title: Go, shortDescription: d, path: clients/go }
+                  - { id: nokind, title: X, shortDescription: d }
+                  - { id: bad, kind: widget, title: X, shortDescription: d }
+                """;
+        var m = parser.parse(yaml.getBytes(StandardCharsets.UTF_8), "o/r", "sha");
+        assertEquals(2, m.examples().size());
+        assertEquals("connector", m.examples().get(0).kind());
+        assertEquals("client-sdk", m.examples().get(1).kind());
+    }
 }

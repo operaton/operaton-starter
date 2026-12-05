@@ -96,6 +96,7 @@ function handleEscape(event: KeyboardEvent) {
       <div class="card-title-desc">
         <h3 class="card-title">
           {{ example.title }}
+          <span v-if="example.kind && example.kind !== 'example'" class="text-xs font-medium uppercase tracking-wide text-neutral-500 border border-neutral-300 rounded-s px-1.5 py-0.5 ml-1 align-middle" data-testid="kind-badge">{{ example.kind === 'client-sdk' ? 'Client SDK' : example.kind }}</span>
           <a
             v-if="example.documentationUrl"
             :href="example.documentationUrl"

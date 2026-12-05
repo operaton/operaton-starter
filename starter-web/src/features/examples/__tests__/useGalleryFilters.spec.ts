@@ -155,3 +155,41 @@ describe('useGalleryFilters', () => {
     expect(filteredExamples.value[0].id).toBe('ex1')
   })
 })
+
+describe('useGalleryFilters kind filter and extension search', () => {
+  const items = () => ref([
+    makeExample({ id: 'ex1', title: 'Getting Started' }),
+    makeExample({ id: 'pdf', kind: 'connector', title: 'PDF connector', shortDescription: 'Generate PDFs' }),
+    makeExample({ id: 'kafka', kind: 'connector', title: 'Kafka connector', integrations: ['kafka'] }),
+    makeExample({ id: 'dmn-xlsx', kind: 'plugin', title: 'DMN XLSX' }),
+  ])
+
+  it('treats entries without kind as examples', () => {
+    const { filteredExamples, setKind } = useGalleryFilters(items())
+    setKind('example')
+    expect(filteredExamples.value.map(e => e.id)).toEqual(['ex1'])
+  })
+
+  it('filters by connector kind and combines with search', () => {
+    const { filteredExamples, setKind, setQuery } = useGalleryFilters(items())
+    setKind('connector')
+    expect(filteredExamples.value.length).toBe(2)
+    setQuery('pdf')
+    expect(filteredExamples.value.map(e => e.id)).toEqual(['pdf'])
+  })
+
+  it('searches integrations and ids across all kinds', () => {
+    const { filteredExamples, setQuery } = useGalleryFilters(items())
+    setQuery('kafka')
+    expect(filteredExamples.value.map(e => e.id)).toEqual(['kafka'])
+    setQuery('xlsx')
+    expect(filteredExamples.value.map(e => e.id)).toEqual(['dmn-xlsx'])
+  })
+
+  it('clear resets the kind', () => {
+    const { filters, setKind, clear } = useGalleryFilters(items())
+    setKind('plugin')
+    clear()
+    expect(filters.value.kind).toBe('all')
+  })
+})

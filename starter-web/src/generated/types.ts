@@ -24,9 +24,12 @@ export interface Author {
   url?: string
 }
 
+export type ExampleKind = 'example' | 'connector' | 'plugin' | 'client-sdk'
+
 export interface Example {
   id: string
   title: string
+  kind?: ExampleKind
   icon?: string
   path: string
   shortDescription: string
