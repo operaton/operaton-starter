@@ -1,8 +1,9 @@
 import { computed, ref, type Ref } from 'vue'
-import type { Example } from '@/generated/types'
+import type { Example, ExampleKind } from '@/generated/types'
 
 export interface FilterState {
   query: string
+  kind: ExampleKind | 'all'
   runtime: Set<string>
   buildSystem: Set<string>
   complexity: Set<string>
@@ -13,6 +14,7 @@ export interface FilterState {
 export function useGalleryFilters(examples: Ref<Example[]>) {
   const filters = ref<FilterState>({
     query: '',
+    kind: 'all',
     runtime: new Set(),
     buildSystem: new Set(),
     complexity: new Set(),
@@ -29,12 +31,17 @@ export function useGalleryFilters(examples: Ref<Example[]>) {
     }
   }
 
+  function setKind(kind: ExampleKind | 'all') {
+    filters.value.kind = kind
+  }
+
   function setQuery(query: string) {
     filters.value.query = query
   }
 
   function clear() {
     filters.value.query = ''
+    filters.value.kind = 'all'
     filters.value.runtime.clear()
     filters.value.buildSystem.clear()
     filters.value.complexity.clear()
@@ -45,12 +52,19 @@ export function useGalleryFilters(examples: Ref<Example[]>) {
   const filteredExamples = computed(() => {
     let result = examples.value
 
+    // Kind tabs (entries without a kind are examples)
+    if (filters.value.kind !== 'all') {
+      result = result.filter(ex => (ex.kind ?? 'example') === filters.value.kind)
+    }
+
     // Free-text search
     if (filters.value.query) {
       const q = filters.value.query.toLowerCase()
       result = result.filter(ex => {
         return (
           ex.title?.toLowerCase().includes(q) ||
+          ex.id?.toLowerCase().includes(q) ||
+          ex.integrations?.some(i => i.toLowerCase().includes(q)) ||
           ex.shortDescription?.toLowerCase().includes(q) ||
           ex.tags?.some(tag => tag.label.toLowerCase().includes(q))
         )
@@ -102,7 +116,8 @@ export function useGalleryFilters(examples: Ref<Example[]>) {
     filters.value.buildSystem.size > 0 ||
     filters.value.complexity.size > 0 ||
     filters.value.integrations.size > 0 ||
-    filters.value.bpmnConcepts.size > 0
+    filters.value.bpmnConcepts.size > 0 ||
+    filters.value.kind !== 'all'
   )
 
   return {
@@ -111,6 +126,7 @@ export function useGalleryFilters(examples: Ref<Example[]>) {
     hasActiveFilters,
     toggleFilter,
     setQuery,
+    setKind,
     clear,
   }
 }

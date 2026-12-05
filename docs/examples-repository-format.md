@@ -69,14 +69,20 @@ repository:                        # optional
   maintainer:                      # optional
     name: "..."                    # optional, string
     url: "..."                     # optional, URL
-examples: [...]                    # required, list
+examples: [...]                    # list of entries (kind defaults to `example`)
+extensions: [...]                  # optional list of connectors/plugins/client SDKs (`kind` required)
 ```
+
+Both lists share the entry schema below. The gallery shows them together with kind tabs
+(All / Examples / Connectors / Plugins / Client SDKs) and a search across title, id, description, tags and integrations.
+The default registry includes `kthoms/operaton-extensions`.
 
 ### Example Entry
 
 | Field | Required | Type | Notes |
 |-------|----------|------|-------|
 | `id` | yes | slug | Unique within the repo, `[a-z0-9-]+`, e.g., `leave-request-spring-boot` |
+| `kind` | no | enum | `example` (default), `connector`, `plugin` or `client-sdk`. Required for entries under `extensions:` |
 | `title` | yes | string | Display name, e.g., `"Leave Request (Spring Boot)"` |
 | `icon` | no | emoji or path | Single emoji char (e.g., `📝`), or repo-relative path to SVG/PNG ≤ 64×64 |
 | `path` | no | path | Relative to the directory containing this descriptor. Omit (or use `.`) to mean "the same directory as this descriptor". No `..`, no leading `/`. |

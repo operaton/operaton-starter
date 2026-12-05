@@ -215,6 +215,7 @@ public class ExampleRepositoryLoader {
                     var example = new Example()
                             .id(parsedEx.id())
                             .title(parsedEx.title())
+                            .kind(Example.KindEnum.fromValue(parsedEx.kind()))
                             .path(resolvedPath)
                             .shortDescription(parsedEx.shortDescription())
                             .sourceRepo(parsedManifest.sourceRepo())

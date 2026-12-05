@@ -426,6 +426,14 @@ components:
           type: string
           description: Human-readable title
           example: Leave Request (Spring Boot)
+        kind:
+          type: string
+          enum: [example, connector, plugin, client-sdk]
+          default: example
+          description: >
+            Kind of gallery entry. Examples are runnable sample projects; connectors, plugins and
+            client SDKs are Operaton extensions.
+          example: connector
         icon:
           type: string
           description: Icon emoji or repo-relative image path

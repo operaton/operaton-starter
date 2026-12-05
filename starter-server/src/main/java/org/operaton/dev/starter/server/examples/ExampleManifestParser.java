@@ -28,6 +28,7 @@ import java.util.Map;
 public class ExampleManifestParser {
     private static final Logger log = LoggerFactory.getLogger(ExampleManifestParser.class);
     private static final int CODE_POINT_LIMIT = 256 * 1024; // 256 KB
+    private static final java.util.Set<String> KINDS = java.util.Set.of("example", "connector", "plugin", "client-sdk");
     private static final String REQUIRED_API_VERSION_PREFIX = "operaton-starter/v1";
 
     /**
@@ -72,21 +73,24 @@ public class ExampleManifestParser {
 
             // Parse examples
             List<ParsedManifest.Example> examples = new ArrayList<>();
-            Object examplesObj = parsed.get("examples");
-            if (examplesObj instanceof List<?> examplesList) {
-                for (Object ex : examplesList) {
-                    if (ex instanceof Map<?, ?> exMap) {
-                        try {
-                            @SuppressWarnings("unchecked")
-                            Map<String, Object> exampleMap = (Map<String, Object>) exMap;
-                            ParsedManifest.Example example = parseExample(exampleMap, sourceRepo);
-                            if (example != null) {
-                                examples.add(example);
+            // "examples" entries default to kind=example; "extensions" entries must declare a kind.
+            for (String listKey : List.of("examples", "extensions")) {
+                boolean kindRequired = "extensions".equals(listKey);
+                if (parsed.get(listKey) instanceof List<?> entries) {
+                    for (Object ex : entries) {
+                        if (ex instanceof Map<?, ?> exMap) {
+                            try {
+                                @SuppressWarnings("unchecked")
+                                Map<String, Object> exampleMap = (Map<String, Object>) exMap;
+                                ParsedManifest.Example example = parseExample(exampleMap, sourceRepo, kindRequired);
+                                if (example != null) {
+                                    examples.add(example);
+                                }
+                            } catch (ManifestRejected e) {
+                                throw e;
+                            } catch (Exception e) {
+                                throw new ManifestRejected("invalid-example", e);
                             }
-                        } catch (ManifestRejected e) {
-                            throw e;
-                        } catch (Exception e) {
-                            throw new ManifestRejected("invalid-example", e);
                         }
                     }
                 }
@@ -111,7 +115,7 @@ public class ExampleManifestParser {
      * @return a parsed Example, or null if required fields are absent
      * @throws ManifestRejected if path validation fails
      */
-    private ParsedManifest.Example parseExample(Map<String, Object> exampleMap, String sourceRepo)
+    private ParsedManifest.Example parseExample(Map<String, Object> exampleMap, String sourceRepo, boolean kindRequired)
             throws ManifestRejected {
         String id = getStringValue(exampleMap, "id", "");
         String title = getStringValue(exampleMap, "title", "");
@@ -122,6 +126,12 @@ public class ExampleManifestParser {
         if (id.isEmpty() || title.isEmpty() || shortDescription.isEmpty()) {
             log.warn("Skipping example in {} with missing required fields: id='{}', title='{}', shortDescription='{}'",
                     sourceRepo, id, title, shortDescription.isEmpty() ? "" : "<present>");
+            return null;
+        }
+
+        String kind = getStringValue(exampleMap, "kind", kindRequired ? "" : ParsedManifest.Example.DEFAULT_KIND);
+        if (!KINDS.contains(kind)) {
+            log.warn("Skipping entry '{}' in {} with missing or unknown kind '{}'", id, sourceRepo, kind);
             return null;
         }
 
@@ -152,7 +162,7 @@ public class ExampleManifestParser {
         return new ParsedManifest.Example(id, title, shortDescription, path, tags,
                 icon, longDescription, buildSystem, runtime, operatonVersion, javaVersion,
                 complexity, integrations, bpmnConcepts, requires, authors,
-                license, documentationUrl, demoVideoUrl, screenshots, lastUpdated);
+                license, documentationUrl, demoVideoUrl, screenshots, lastUpdated, kind);
     }
 
     /**
