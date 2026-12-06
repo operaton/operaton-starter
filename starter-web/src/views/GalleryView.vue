@@ -5,6 +5,7 @@ import { useMetadata } from '@/composables/useMetadata'
 import { useExamples } from '@/features/examples/useExamples'
 import { useGalleryFilters } from '@/features/examples/useGalleryFilters'
 import { useExampleDownload } from '@/features/examples/useExampleDownload'
+import CollapsibleSection from '@/components/CollapsibleSection.vue'
 import ProjectTypeCard from '@/components/ProjectTypeCard.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
@@ -15,29 +16,32 @@ import ExamplesEmptyState from '@/features/examples/ExamplesEmptyState.vue'
 const { data: metadata, isLoading, error } = useMetadata()
 const router = useRouter()
 const galleryRef = ref<HTMLElement | null>(null)
-const examplesRef = ref<HTMLElement | null>(null)
 
 // Composables for examples gallery
 const { examples, runtimes, buildSystems, complexities, bpmnConcepts } = useExamples()
 const { filters, filteredExamples, hasActiveFilters, toggleFilter, setQuery, setKind, clear } = useGalleryFilters(examples)
 const { getStatus, download, retry } = useExampleDownload()
 
-const kindTabs = [
-  { value: 'all', label: 'All' },
-  { value: 'example', label: 'Examples' },
-  { value: 'connector', label: 'Connectors' },
-  { value: 'plugin', label: 'Plugins' },
-  { value: 'client-sdk', label: 'Client SDKs' },
+const extensionSections = [
+  { kind: 'connector', id: 'connectors', title: 'Connectors', description: 'Connect processes to messaging, storage, databases, AI and other systems.' },
+  { kind: 'plugin', id: 'plugins', title: 'Plugins', description: 'Engine plugins for history, metrics, tracing, identity, testing and more.' },
+  { kind: 'client-sdk', id: 'client-sdks', title: 'Client SDKs', description: 'External task clients for Go, JavaScript, Python and Rust.' },
 ] as const
 
-const kindCounts = computed(() => {
-  const counts: Record<string, number> = { all: examples.value.length }
-  examples.value.forEach(ex => {
+const exampleEntries = computed(() => filteredExamples.value.filter(ex => (ex.kind ?? 'example') === 'example'))
+const entriesByKind = computed(() => {
+  const map: Record<string, typeof filteredExamples.value> = {}
+  filteredExamples.value.forEach(ex => {
     const k = ex.kind ?? 'example'
-    counts[k] = (counts[k] ?? 0) + 1
+    ;(map[k] ??= []).push(ex)
   })
-  return counts
+  return map
 })
+const hasKind = (kind: string) => examples.value.some(ex => (ex.kind ?? 'example') === kind)
+// While searching/filtering, hide sections without matches; otherwise show every section that has entries.
+const isNarrowed = computed(() => hasActiveFilters.value || filters.value.query.length > 0)
+const showSection = (kind: string) => hasKind(kind) && (!isNarrowed.value || (entriesByKind.value[kind]?.length ?? 0) > 0)
+const visibleExtensionSections = computed(() => extensionSections.filter(sec => showSection(sec.kind)))
 
 const integrations = computed(() => {
   const ints = new Set<string>()
@@ -51,8 +55,8 @@ function scrollToGallery() {
   galleryRef.value?.scrollIntoView({ behavior: 'smooth' })
 }
 
-function scrollToExamples() {
-  examplesRef.value?.scrollIntoView({ behavior: 'smooth' })
+function scrollToSection(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
 }
 
 function goToConfigure() {
@@ -75,7 +79,7 @@ function handleExampleDownload(exampleId: string) {
         Start your Operaton project
       </h1>
       <p class="text-lg text-neutral-500 max-w-xl mx-auto mb-8">
-        Generate a ready-to-run Operaton project in seconds. No setup, no boilerplate — just download and build.
+        Generate ready-to-run Operaton projects, explore runnable examples, and find connectors, plugins and client SDKs — all in one place.
       </p>
       <div class="flex flex-col sm:flex-row gap-3 justify-center">
         <button
@@ -95,22 +99,30 @@ function handleExampleDownload(exampleId: string) {
         <button
           type="button"
           class="border border-primary text-primary px-6 py-3 rounded-s font-semibold text-base hover:bg-primary/5 transition-colors"
-          @click="scrollToExamples"
+          @click="scrollToSection('examples')"
         >
           Examples ↓
+        </button>
+        <button
+          v-for="sec in extensionSections"
+          v-show="hasKind(sec.kind)"
+          :key="sec.id"
+          type="button"
+          class="border border-primary text-primary px-6 py-3 rounded-s font-semibold text-base hover:bg-primary/5 transition-colors"
+          :data-testid="`hero-${sec.id}`"
+          @click="scrollToSection(sec.id)"
+        >
+          {{ sec.title }} ↓
         </button>
       </div>
     </section>
 
-    <!-- Gallery Section (Project Types) -->
-    <section ref="galleryRef" class="py-12 px-6 md:px-8 max-w-content mx-auto border-b border-neutral-200">
-      <div class="mb-8">
-        <h2 class="text-2xl font-semibold text-neutral-900 mb-2">Project Types</h2>
-        <p class="text-sm text-neutral-500">
-          Choose the architecture that matches your needs. Each type generates a ready-to-build project.
-        </p>
-      </div>
-
+    <!-- Project Types -->
+    <CollapsibleSection
+      id="project-types"
+      title="Project Types"
+      description="Choose the architecture that matches your needs. Each type generates a ready-to-build project."
+    >
       <ErrorBanner :error="error" />
 
       <!-- Loading skeletons -->
@@ -126,64 +138,39 @@ function handleExampleDownload(exampleId: string) {
           :project-type="pt"
         />
       </div>
-    </section>
+    </CollapsibleSection>
 
-    <!-- Examples Gallery Section -->
-    <section
-      v-if="examples.length > 0"
-      ref="examplesRef"
-      class="py-12 px-6 md:px-8 max-w-content mx-auto border-b border-neutral-200"
-    >
-      <div class="mb-8">
-        <h2 class="text-2xl font-semibold text-neutral-900 mb-2">Examples &amp; Extensions</h2>
-        <p class="text-sm text-neutral-500">
-          Runnable examples plus connectors, plugins and client SDKs. Search, download, build, and learn.
-        </p>
-      </div>
-
-      <div role="tablist" aria-label="Filter by kind" class="flex flex-wrap gap-2 mb-4">
-        <button
-          v-for="tab in kindTabs"
-          v-show="tab.value === 'all' || kindCounts[tab.value]"
-          :key="tab.value"
-          type="button"
-          role="tab"
-          :aria-selected="filters.kind === tab.value"
-          :data-testid="`kind-tab-${tab.value}`"
-          class="px-3 py-1.5 rounded-s border text-sm font-medium transition-colors"
-          :class="filters.kind === tab.value
-            ? 'bg-primary text-white border-primary'
-            : 'border-neutral-300 text-neutral-700 hover:bg-neutral-100'"
-          @click="setKind(tab.value)"
-        >
-          {{ tab.label }} ({{ kindCounts[tab.value] ?? 0 }})
-        </button>
-      </div>
-
-      <!-- Gallery Search Bar -->
-      <GallerySearchBar
-        :filtered-examples-count="filteredExamples.length"
-        :runtimes="runtimes"
-        :build-systems="buildSystems"
-        :complexities="complexities"
-        :integrations="integrations"
-        :bpmn-concepts="bpmnConcepts"
-        :active-filters="filters"
-        @update:query="setQuery"
-        @toggle-filter="(category, value) => toggleFilter(category as 'runtime' | 'buildSystem' | 'complexity' | 'integrations' | 'bpmnConcepts', value)"
-        @clear-filters="clear"
-      />
-
-      <!-- Empty state or cards -->
-      <div class="mt-6">
-        <ExamplesEmptyState
-          v-if="filteredExamples.length === 0"
-          :has-active-filters="hasActiveFilters"
+    <!-- Search across examples, connectors, plugins and client SDKs -->
+    <div v-if="examples.length > 0">
+      <div class="px-6 md:px-8 max-w-content mx-auto">
+        <GallerySearchBar
+          :filtered-examples-count="filteredExamples.length"
+          :runtimes="runtimes"
+          :build-systems="buildSystems"
+          :complexities="complexities"
+          :integrations="integrations"
+          :bpmn-concepts="bpmnConcepts"
+          :active-filters="filters"
+          @update:query="setQuery"
+          @toggle-filter="(category, value) => toggleFilter(category as 'runtime' | 'buildSystem' | 'complexity' | 'integrations' | 'bpmnConcepts', value)"
           @clear-filters="clear"
         />
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      </div>
+
+      <div v-if="filteredExamples.length === 0" class="py-8 px-6 md:px-8 max-w-content mx-auto">
+        <ExamplesEmptyState :has-active-filters="hasActiveFilters" @clear-filters="clear" />
+      </div>
+
+      <CollapsibleSection
+        v-if="showSection('example')"
+        id="examples"
+        title="Examples"
+        description="Real-world runnable examples with source code. Download, build, and learn."
+        :count="exampleEntries.length"
+      >
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <ExampleGalleryCard
-            v-for="example in filteredExamples"
+            v-for="example in exampleEntries"
             :key="example.id"
             :example="example"
             :download-status="getStatus(example.id ?? '')"
@@ -191,7 +178,27 @@ function handleExampleDownload(exampleId: string) {
             @retry="retry(example.id ?? '')"
           />
         </div>
-      </div>
-    </section>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        v-for="sec in visibleExtensionSections"
+        :id="sec.id"
+        :key="sec.id"
+        :title="sec.title"
+        :description="sec.description"
+        :count="entriesByKind[sec.kind]?.length ?? 0"
+      >
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <ExampleGalleryCard
+            v-for="example in entriesByKind[sec.kind] ?? []"
+            :key="example.id"
+            :example="example"
+            :download-status="getStatus(example.id ?? '')"
+            @download="handleExampleDownload(example.id ?? '')"
+            @retry="retry(example.id ?? '')"
+          />
+        </div>
+      </CollapsibleSection>
+    </div>
   </div>
 </template>

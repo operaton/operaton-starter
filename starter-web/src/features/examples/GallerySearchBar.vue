@@ -33,9 +33,9 @@ const statusMessage = computed(() => {
     return 'No results found'
   }
   if (props.filteredExamplesCount === 1) {
-    return '1 example found'
+    return '1 result found'
   }
-  return `${props.filteredExamplesCount} examples found`
+  return `${props.filteredExamplesCount} results found`
 })
 
 watch(searchInput, (value) => {
@@ -64,8 +64,8 @@ function clearFilters() {
           v-model="searchInput"
           type="search"
           class="search-input"
-          aria-label="Search examples"
-          placeholder="Search examples…"
+          aria-label="Search the gallery"
+          placeholder="Search examples, connectors, plugins, client SDKs…"
         />
       </div>
 

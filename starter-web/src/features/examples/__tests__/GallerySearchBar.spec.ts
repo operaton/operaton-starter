@@ -23,7 +23,7 @@ describe('GallerySearchBar', () => {
     })
     const input = wrapper.find('input[type="search"]')
     expect(input.exists()).toBe(true)
-    expect(input.attributes('aria-label')).toBe('Search examples')
+    expect(input.attributes('aria-label')).toBe('Search the gallery')
   })
 
   it('emits update:query event with debounce', async () => {
@@ -93,7 +93,7 @@ describe('GallerySearchBar', () => {
       },
     })
     // Status is in sr-only, check it's there
-    expect(wrapper.text()).toContain('2 examples found')
+    expect(wrapper.text()).toContain('2 results found')
   })
 
   it('emits toggle-filter event', async () => {
