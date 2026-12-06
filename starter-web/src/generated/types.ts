@@ -26,10 +26,18 @@ export interface Author {
 
 export type ExampleKind = 'example' | 'connector' | 'plugin' | 'client-sdk'
 
+export interface Coordinate {
+  type: 'maven' | 'npm' | 'pypi' | 'crates' | 'go'
+  name: string
+  label?: string
+  version?: string
+}
+
 export interface Example {
   id: string
   title: string
   kind?: ExampleKind
+  coordinates?: Coordinate[]
   icon?: string
   path: string
   shortDescription: string
