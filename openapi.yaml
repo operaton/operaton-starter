@@ -410,6 +410,24 @@ components:
           description: Author URL (optional, e.g. GitHub profile)
           example: https://github.com/kthoms
 
+    Coordinate:
+      type: object
+      required: [type, name]
+      properties:
+        type:
+          type: string
+          enum: [maven, npm, pypi, crates, go]
+          description: Package ecosystem
+        name:
+          type: string
+          description: "maven: groupId:artifactId; npm/pypi/crates: package name; go: module path"
+          example: io.github.kthoms.operaton.connector.pdf:pdf-connector
+        label:
+          type: string
+          description: Optional label, e.g. "Spring Boot starter"
+        version:
+          type: string
+          description: Optional version; when absent, consult the extension's documentation
     Example:
       type: object
       required:
@@ -426,6 +444,21 @@ components:
           type: string
           description: Human-readable title
           example: Leave Request (Spring Boot)
+        kind:
+          type: string
+          enum: [example, connector, plugin, client-sdk]
+          default: example
+          description: >
+            Kind of gallery entry. Examples are runnable sample projects; connectors, plugins and
+            client SDKs are Operaton extensions.
+          example: connector
+        coordinates:
+          type: array
+          items:
+            $ref: "#/components/schemas/Coordinate"
+          description: >
+            How to install an extension (connector, plugin, client SDK): one or more package
+            coordinates. Absent for examples.
         icon:
           type: string
           description: Icon emoji or repo-relative image path

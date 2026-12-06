@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { marked } from 'marked'
 import type { Example } from '@/generated/types'
 import { tagChipClasses, metadataBadgeClasses, integrationChipClasses, bpmnConceptChipClasses } from '@/utils/tagColors'
+import { installSnippet } from './installSnippet'
 import DownloadAction from './DownloadAction.vue'
 import type { DownloadStatus } from './useExampleDownload'
 
@@ -18,6 +19,17 @@ const emit = defineEmits<{
 }>()
 
 const detailsOpen = ref(false)
+const copied = ref<string | null>(null)
+
+async function copySnippet(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = text
+    setTimeout(() => { if (copied.value === text) copied.value = null }, 1500)
+  } catch {
+    // clipboard unavailable; the snippet stays selectable
+  }
+}
 
 const hasIcon = computed(() => {
   return props.example.icon && props.example.icon.length > 0
@@ -51,6 +63,7 @@ const screenshotUrls = computed(() =>
 
 const hasDetails = computed(() => {
   return !!(
+    props.example.coordinates?.length ||
     props.example.longDescription ||
     props.example.bpmnConcepts?.length ||
     props.example.integrations?.length ||
@@ -96,6 +109,7 @@ function handleEscape(event: KeyboardEvent) {
       <div class="card-title-desc">
         <h3 class="card-title">
           {{ example.title }}
+          <span v-if="example.kind && example.kind !== 'example'" class="text-xs font-medium uppercase tracking-wide text-neutral-500 border border-neutral-300 rounded-s px-1.5 py-0.5 ml-1 align-middle" data-testid="kind-badge">{{ example.kind === 'client-sdk' ? 'Client SDK' : example.kind }}</span>
           <a
             v-if="example.documentationUrl"
             :href="example.documentationUrl"
@@ -158,7 +172,7 @@ function handleEscape(event: KeyboardEvent) {
       @keydown="handleEscape"
     >
       <span class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center font-bold mr-1">?</span>
-      More about this example
+      {{ example.kind && example.kind !== 'example' ? 'Install & details' : 'More about this example' }}
     </button>
 
     <!-- Details panel -->
@@ -169,6 +183,18 @@ function handleEscape(event: KeyboardEvent) {
       class="details-panel"
       @keydown="handleEscape"
     >
+      <!-- Install coordinates (extensions) -->
+      <div v-if="example.coordinates?.length" class="detail-section" data-testid="install-section">
+        <p class="detail-label">Install</p>
+        <div v-for="c in example.coordinates" :key="c.type + c.name" class="mb-2">
+          <p v-if="c.label" class="detail-text">{{ c.label }}</p>
+          <pre class="bg-neutral-100 rounded-s p-2 text-xs overflow-x-auto"><code>{{ installSnippet(c) }}</code></pre>
+          <button type="button" class="text-xs text-primary underline" @click="copySnippet(installSnippet(c))">
+            {{ copied === installSnippet(c) ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+      </div>
+
       <!-- Long description -->
       <!-- ponytail: marked parses trusted content from our own GitHub repos -->
       <div v-if="example.longDescription" class="detail-section long-description" v-html="marked.parse(example.longDescription)" />

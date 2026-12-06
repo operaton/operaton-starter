@@ -19,8 +19,25 @@ const examplesRef = ref<HTMLElement | null>(null)
 
 // Composables for examples gallery
 const { examples, runtimes, buildSystems, complexities, bpmnConcepts } = useExamples()
-const { filters, filteredExamples, hasActiveFilters, toggleFilter, setQuery, clear } = useGalleryFilters(examples)
+const { filters, filteredExamples, hasActiveFilters, toggleFilter, setQuery, setKind, clear } = useGalleryFilters(examples)
 const { getStatus, download, retry } = useExampleDownload()
+
+const kindTabs = [
+  { value: 'all', label: 'All' },
+  { value: 'example', label: 'Examples' },
+  { value: 'connector', label: 'Connectors' },
+  { value: 'plugin', label: 'Plugins' },
+  { value: 'client-sdk', label: 'Client SDKs' },
+] as const
+
+const kindCounts = computed(() => {
+  const counts: Record<string, number> = { all: examples.value.length }
+  examples.value.forEach(ex => {
+    const k = ex.kind ?? 'example'
+    counts[k] = (counts[k] ?? 0) + 1
+  })
+  return counts
+})
 
 const integrations = computed(() => {
   const ints = new Set<string>()
@@ -118,10 +135,29 @@ function handleExampleDownload(exampleId: string) {
       class="py-12 px-6 md:px-8 max-w-content mx-auto border-b border-neutral-200"
     >
       <div class="mb-8">
-        <h2 class="text-2xl font-semibold text-neutral-900 mb-2">Examples</h2>
+        <h2 class="text-2xl font-semibold text-neutral-900 mb-2">Examples &amp; Extensions</h2>
         <p class="text-sm text-neutral-500">
-          Real-world runnable examples with source code. Download, build, and learn.
+          Runnable examples plus connectors, plugins and client SDKs. Search, download, build, and learn.
         </p>
+      </div>
+
+      <div role="tablist" aria-label="Filter by kind" class="flex flex-wrap gap-2 mb-4">
+        <button
+          v-for="tab in kindTabs"
+          v-show="tab.value === 'all' || kindCounts[tab.value]"
+          :key="tab.value"
+          type="button"
+          role="tab"
+          :aria-selected="filters.kind === tab.value"
+          :data-testid="`kind-tab-${tab.value}`"
+          class="px-3 py-1.5 rounded-s border text-sm font-medium transition-colors"
+          :class="filters.kind === tab.value
+            ? 'bg-primary text-white border-primary'
+            : 'border-neutral-300 text-neutral-700 hover:bg-neutral-100'"
+          @click="setKind(tab.value)"
+        >
+          {{ tab.label }} ({{ kindCounts[tab.value] ?? 0 }})
+        </button>
       </div>
 
       <!-- Gallery Search Bar -->
