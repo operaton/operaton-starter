@@ -127,6 +127,8 @@ updates:
       interval: "weekly"
       day: "monday"
       time: "00:40"
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
@@ -151,7 +153,7 @@ updates:
       day: "monday"
       time: "00:40"
     cooldown:
-      default-days: 3
+      default-days: 7
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
@@ -170,7 +172,7 @@ updates:
       day: "monday"
       time: "00:40"
     cooldown:
-      default-days: 3
+      default-days: 7
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
@@ -210,6 +212,8 @@ updates:
       interval: "weekly"
       day: "monday"
       time: "00:40"
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
