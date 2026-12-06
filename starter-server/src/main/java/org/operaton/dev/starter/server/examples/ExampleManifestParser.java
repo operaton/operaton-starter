@@ -30,6 +30,8 @@ public class ExampleManifestParser {
     private static final int CODE_POINT_LIMIT = 256 * 1024; // 256 KB
     private static final java.util.Set<String> KINDS = java.util.Set.of("example", "connector", "plugin", "client-sdk");
     private static final java.util.Set<String> COORDINATE_TYPES = java.util.Set.of("maven", "npm", "pypi", "crates", "go");
+    /** Maximum number of {@code include:} entries honoured per descriptor. */
+    static final int MAX_INCLUDES = 500;
     private static final String REQUIRED_API_VERSION_PREFIX = "operaton-starter/v1";
 
     /**
@@ -74,12 +76,41 @@ public class ExampleManifestParser {
 
             // Parse examples
             List<ParsedManifest.Example> examples = new ArrayList<>();
+            List<ParsedManifest.Include> includes = new ArrayList<>();
+            boolean includeCapLogged = false;
             // "examples" entries default to kind=example; "extensions" entries must declare a kind.
-            for (String listKey : List.of("examples", "extensions")) {
+            // Lists are processed in the order the keys appear in the file (SnakeYAML keeps document order).
+            for (String listKey : parsed.keySet().stream().map(String::valueOf)
+                    .filter(k -> "examples".equals(k) || "extensions".equals(k)).toList()) {
                 boolean kindRequired = "extensions".equals(listKey);
                 if (parsed.get(listKey) instanceof List<?> entries) {
                     for (Object ex : entries) {
                         if (ex instanceof Map<?, ?> exMap) {
+                            if (exMap.containsKey("include")) {
+                                Object includeValue = exMap.get("include");
+                                if (includeValue == null) {
+                                    throw new ManifestRejected("path-unsafe");
+                                }
+                                String includePath = includeValue.toString();
+                                validatePath(includePath);
+                                if (includes.size() >= MAX_INCLUDES) {
+                                    if (!includeCapLogged) {
+                                        log.warn("Descriptor in {} has more than {} include entries; ignoring the rest",
+                                                sourceRepo, MAX_INCLUDES);
+                                        includeCapLogged = true;
+                                    }
+                                    continue;
+                                }
+                                if (exMap.size() > 1) {
+                                    log.warn("Include '{}' in {} has keys besides 'include' ({}); they are ignored",
+                                            includePath, sourceRepo,
+                                            exMap.keySet().stream().map(String::valueOf)
+                                                    .filter(k -> !"include".equals(k)).sorted().toList());
+                                }
+                                // Remember the position among the inline entries so declared order is kept.
+                                includes.add(new ParsedManifest.Include(includePath, kindRequired, examples.size()));
+                                continue;
+                            }
                             try {
                                 @SuppressWarnings("unchecked")
                                 Map<String, Object> exampleMap = (Map<String, Object>) exMap;
@@ -97,7 +128,50 @@ public class ExampleManifestParser {
                 }
             }
 
-            return new ParsedManifest(apiVersion, examples, sourceRepo, sourceRepoSha);
+            return new ParsedManifest(apiVersion, examples, sourceRepo, sourceRepoSha, includes);
+        } catch (ManifestRejected e) {
+            throw e;
+        } catch (YAMLException e) {
+            throw new ManifestRejected("malformed-yaml", e);
+        } catch (Exception e) {
+            throw new ManifestRejected("parse-error", e);
+        }
+    }
+
+    /**
+     * Parses an included file: ONE entry mapping with the regular entry schema and no apiVersion.
+     * The entry's {@code path} is returned as written (validated, not resolved); the caller resolves it
+     * relative to the included file's directory.
+     *
+     * @param bytes the included file content
+     * @param sourceRepo source repo token for logging context
+     * @param kindRequired true when included from {@code extensions:}, false from {@code examples:}
+     * @return the parsed entry, never null
+     * @throws ManifestRejected if the file is too large, malformed, nested-include, unsafe or an invalid entry
+     */
+    public ParsedManifest.Example parseIncluded(byte[] bytes, String sourceRepo, boolean kindRequired)
+            throws ManifestRejected {
+        if (bytes.length > CODE_POINT_LIMIT) {
+            throw new ManifestRejected("manifest-too-large");
+        }
+        try {
+            LoaderOptions loaderOptions = new LoaderOptions();
+            loaderOptions.setCodePointLimit(CODE_POINT_LIMIT);
+            Object parsed = new Yaml(new SafeConstructor(loaderOptions))
+                    .load(new String(bytes, StandardCharsets.UTF_8));
+            if (!(parsed instanceof Map<?, ?> map)) {
+                throw new ManifestRejected("invalid-entry");
+            }
+            if (map.containsKey("include")) {
+                throw new ManifestRejected("nested-include");
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> entryMap = (Map<String, Object>) map;
+            ParsedManifest.Example example = parseExample(entryMap, sourceRepo, kindRequired);
+            if (example == null) {
+                throw new ManifestRejected("invalid-entry");
+            }
+            return example;
         } catch (ManifestRejected e) {
             throw e;
         } catch (YAMLException e) {
@@ -164,7 +238,7 @@ public class ExampleManifestParser {
                 icon, longDescription, buildSystem, runtime, operatonVersion, javaVersion,
                 complexity, integrations, bpmnConcepts, requires, authors,
                 license, documentationUrl, demoVideoUrl, screenshots, lastUpdated, kind,
-                parseCoordinates(exampleMap));
+                parseCoordinates(exampleMap, id, sourceRepo));
     }
 
     /**
@@ -184,8 +258,12 @@ public class ExampleManifestParser {
         if (path.contains("..")) {
             throw new ManifestRejected("path-unsafe");
         }
-        if (path.contains("\0")) {
-            throw new ManifestRejected("path-unsafe");
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            // NUL and other control characters, plus characters that change the meaning of a URL path.
+            if (Character.isISOControl(c) || c == '%' || c == '?' || c == '#' || c == '\\') {
+                throw new ManifestRejected("path-unsafe");
+            }
         }
     }
 
@@ -244,22 +322,50 @@ public class ExampleManifestParser {
     }
 
     /**
-     * Parses install coordinates; entries with an unknown type or no name are dropped.
+     * Parses install coordinates. A {@code maven} coordinate may give {@code groupId} + {@code artifactId}
+     * instead of {@code name}; both are normalised to {@code groupId:artifactId}. Dropped (with a warning):
+     * unknown type, no name, incomplete groupId/artifactId, or a name that disagrees with them.
      */
-    private List<ParsedManifest.Coordinate> parseCoordinates(Map<String, Object> exampleMap) {
+    private List<ParsedManifest.Coordinate> parseCoordinates(Map<String, Object> exampleMap, String id, String sourceRepo) {
         if (!(exampleMap.get("coordinates") instanceof List<?> list)) {
             return List.of();
         }
         List<ParsedManifest.Coordinate> result = new ArrayList<>();
         for (Object c : list) {
-            if (c instanceof Map<?, ?> m && m.get("type") != null && m.get("name") != null
-                    && COORDINATE_TYPES.contains(m.get("type").toString())) {
-                result.add(new ParsedManifest.Coordinate(
-                        m.get("type").toString(),
-                        m.get("name").toString(),
-                        m.get("label") != null ? m.get("label").toString() : null,
-                        m.get("version") != null ? m.get("version").toString() : null));
+            if (!(c instanceof Map<?, ?> m)) {
+                log.warn("Dropping non-mapping coordinate of entry '{}' in {}", id, sourceRepo);
+                continue;
             }
+            Object typeObj = m.get("type");
+            if (typeObj == null || !COORDINATE_TYPES.contains(typeObj.toString())) {
+                log.warn("Dropping coordinate of entry '{}' in {} with missing or unknown type '{}'", id, sourceRepo, typeObj);
+                continue;
+            }
+            String type = typeObj.toString();
+            String name = m.get("name") != null ? m.get("name").toString() : null;
+            if ("maven".equals(type) && (m.get("groupId") != null || m.get("artifactId") != null)) {
+                String groupId = m.get("groupId") != null ? m.get("groupId").toString().trim() : "";
+                String artifactId = m.get("artifactId") != null ? m.get("artifactId").toString().trim() : "";
+                if (groupId.isEmpty() || artifactId.isEmpty()) {
+                    log.warn("Dropping maven coordinate of entry '{}' in {}: groupId and artifactId must both be given",
+                            id, sourceRepo);
+                    continue;
+                }
+                String composed = groupId + ":" + artifactId;
+                if (name != null && !name.equals(composed)) {
+                    log.warn("Dropping maven coordinate of entry '{}' in {}: name '{}' disagrees with groupId/artifactId '{}'",
+                            id, sourceRepo, name, composed);
+                    continue;
+                }
+                name = composed;
+            }
+            if (name == null) {
+                log.warn("Dropping {} coordinate of entry '{}' in {} without a name", type, id, sourceRepo);
+                continue;
+            }
+            result.add(new ParsedManifest.Coordinate(type, name,
+                    m.get("label") != null ? m.get("label").toString() : null,
+                    m.get("version") != null ? m.get("version").toString() : null));
         }
         return result;
     }

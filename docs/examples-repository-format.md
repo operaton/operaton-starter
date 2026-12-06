@@ -101,7 +101,54 @@ extensions:
       - { type: go, name: "github.com/kthoms/operaton-extensions/clients/go" }
 ```
 
-Coordinates with an unknown `type` or without a `name` are ignored.
+Coordinates with an unknown `type` or without a `name` are dropped (and logged as a warning).
+
+A `maven` coordinate may give `groupId` and `artifactId` as separate fields instead of `name`; they are
+normalised to `name: groupId:artifactId`. `name` keeps working, and if both forms are given and disagree
+(or only one of `groupId`/`artifactId` is given) the coordinate is dropped with a warning.
+
+```yaml
+    coordinates:
+      - { type: maven, groupId: "io.github.kthoms.operaton.connector.pdf", artifactId: "pdf-connector", version: "1.0.0" }
+```
+
+### Composite manifests (`include:`)
+
+Instead of an inline entry, `extensions:` and `examples:` may list `- include: <path>`, so each extension keeps
+its own entry next to its code:
+
+```yaml
+# .operaton-starter.yml
+apiVersion: operaton-starter/v1
+extensions:
+  - include: connectors/s3/extension.yml
+  - include: connectors/pdf/extension.yml
+```
+
+```yaml
+# connectors/s3/extension.yml  (one entry mapping, no apiVersion)
+id: s3
+kind: connector
+title: "S3 connector"
+shortDescription: "Read and write S3 objects"
+coordinates:
+  - { type: maven, groupId: "io.github.kthoms.operaton.connector.s3", artifactId: "s3-connector" }
+```
+
+Rules:
+
+- The include path is relative to the directory of the including descriptor and follows the `path` safety rules
+  (no `..`, no leading `/`); an unsafe include path rejects the descriptor, like an unsafe `path`.
+- The file is fetched at the same commit as the descriptor and holds exactly one entry with the regular entry schema
+  (unknown keys ignored). It has no `apiVersion`. Max 256 KB.
+- The entry's `path` is relative to the included file's directory and defaults to that directory.
+- `kind` is required for entries included from `extensions:` and defaults to `example` under `examples:`.
+- Entries and includes are processed in the order they appear in the file, so for a duplicate `id` the first occurrence wins, whether inline or included.
+- An unsafe include path rejects the whole descriptor. An included file that cannot be fetched, parsed or validated (including an unsafe `path` inside it) skips only that entry with a warning; the other entries still load. Skipped entries are reported in the source status (`outcome: "partial"`, `skippedEntries`, `skippedReasons`) of `POST /api/v1/examples/refresh` and `GET /actuator/examples`.
+- Keys next to `include` (such as `id` or `title`) are ignored and logged as a warning.
+- Include and `path` values must not contain `%`, `?`, `#`, a backslash or control characters (besides `..`, a leading `/` and blank values).
+- Included files are fetched concurrently (at most 8 at a time) and cached by repository, commit and path, so refreshing an unchanged commit does not fetch them again.
+- Includes cannot be nested (an included file containing `include` is skipped), and at most 500 includes per descriptor are honoured.
 
 ### Example Entry
 
@@ -109,7 +156,7 @@ Coordinates with an unknown `type` or without a `name` are ignored.
 |-------|----------|------|-------|
 | `id` | yes | slug | Unique within the repo, `[a-z0-9-]+`, e.g., `leave-request-spring-boot` |
 | `kind` | no | enum | `example` (default), `connector`, `plugin` or `client-sdk`. Required for entries under `extensions:` |
-| `coordinates` | no | list of `{type, name, label?, version?}` | How to install an extension. `type` is `maven` (`name` = `groupId:artifactId`), `npm`, `pypi`, `crates` or `go` (`name` = package/module). `version` is optional; when omitted the gallery tells users to consult the documentation. The gallery renders a ready-to-copy snippet per coordinate under "Install & details". Intended for `connector`, `plugin` and `client-sdk` entries |
+| `coordinates` | no | list of `{type, name \| groupId+artifactId (maven), label?, version?}` | How to install an extension. `type` is `maven` (`name` = `groupId:artifactId`, or give `groupId` and `artifactId` separately), `npm`, `pypi`, `crates` or `go` (`name` = package/module). `version` is optional; when omitted the gallery tells users to consult the documentation. The gallery renders a ready-to-copy snippet per coordinate under "Install & details". Intended for `connector`, `plugin` and `client-sdk` entries |
 | `title` | yes | string | Display name, e.g., `"Leave Request (Spring Boot)"` |
 | `icon` | no | emoji or path | Single emoji char (e.g., `📝`), or repo-relative path to SVG/PNG ≤ 64×64 |
 | `path` | no | path | Relative to the directory containing this descriptor. Omit (or use `.`) to mean "the same directory as this descriptor". No `..`, no leading `/`. |

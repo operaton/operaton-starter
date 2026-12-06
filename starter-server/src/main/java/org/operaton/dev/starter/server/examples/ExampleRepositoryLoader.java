@@ -14,10 +14,16 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Loads example manifests from configured sources in parallel at application startup.
@@ -31,6 +37,28 @@ import java.util.concurrent.CompletableFuture;
 @Service
 public class ExampleRepositoryLoader {
     private static final Logger log = LoggerFactory.getLogger(ExampleRepositoryLoader.class);
+
+    /** Max concurrent include fetches; a dedicated pool so blocking IO stays off the common ForkJoinPool. */
+    private static final int INCLUDE_FETCH_THREADS = 8;
+    /** Max entries of the include-content cache (LRU). */
+    static final int INCLUDE_CACHE_MAX_ENTRIES = 3000;
+    /** Max skip reasons carried in a source status (the count is always exact). */
+    private static final int MAX_REPORTED_SKIP_REASONS = 20;
+
+    private static final ExecutorService INCLUDE_EXECUTOR = Executors.newFixedThreadPool(INCLUDE_FETCH_THREADS, r -> {
+        var t = new Thread(r, "include-fetch");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private record IncludeKey(String repo, String sha, String path) {}
+
+    private final Map<IncludeKey, byte[]> includeCache = new LinkedHashMap<>(256, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<IncludeKey, byte[]> eldest) {
+            return size() > INCLUDE_CACHE_MAX_ENTRIES;
+        }
+    };
 
     private final GitHubManifestFetcher fetcher;
     private final ExampleManifestParser parser;
@@ -107,7 +135,7 @@ public class ExampleRepositoryLoader {
 
                 // Add source state, applying preserve-previous-on-failure
                 ExampleSnapshot.SourceState sourceState = result.sourceState();
-                if (!sourceState.outcome().equals("success")) {
+                if (!isLoaded(sourceState.outcome())) {
                     var sourceToken = sourceState.source();
                     var previousState = previousSnapshot.sources().stream()
                             .filter(s -> s.source().equals(sourceToken))
@@ -127,7 +155,7 @@ public class ExampleRepositoryLoader {
                 }
                 sourceStates.add(sourceState);
 
-                if (sourceState.outcome().equals("success")) {
+                if (isLoaded(sourceState.outcome())) {
                     successCount++;
                     exampleCount += sourceState.examples().size();
                 } else {
@@ -151,6 +179,11 @@ public class ExampleRepositoryLoader {
         }
 
         return statuses;
+    }
+
+    /** "success" and "partial" both carry freshly loaded examples; anything else is a failure. */
+    private static boolean isLoaded(String outcome) {
+        return "success".equals(outcome) || "partial".equals(outcome);
     }
 
     private LoadSourceResult failedResult(String sourceToken, String outcome, String reason) {
@@ -187,10 +220,17 @@ public class ExampleRepositoryLoader {
             String repo = sourceToken.contains("@")
                     ? sourceToken.substring(0, sourceToken.indexOf('@')) : sourceToken;
             String resolvedSha = locatedResults.get(0).resolvedSha();
+            String[] repoParts = repo.split("/", 2);
+            if (repoParts.length != 2) {
+                return failedResult(sourceToken, "skipped:invalid-token", "invalid-token");
+            }
+            String owner = repoParts[0];
+            String repoName = repoParts[1];
 
-            // Step 2: Parse each descriptor, resolve paths, collect examples
+            // Step 2: Parse each descriptor, resolve paths, collect examples (inline and included, in declared order)
             List<Example> allExamples = new ArrayList<>();
             Set<String> seenIds = new LinkedHashSet<>();
+            List<String> skipped = new ArrayList<>();
 
             for (LocatedFetchResult located : locatedResults) {
                 ParsedManifest parsedManifest;
@@ -198,93 +238,191 @@ public class ExampleRepositoryLoader {
                     parsedManifest = parser.parse(located.yamlBytes(), repo, located.resolvedSha());
                 } catch (ManifestRejected e) {
                     log.warn("Skipping descriptor '{}' in source {}: {}", located.descriptorPath(), sourceToken, e.getReason());
+                    skipped.add("descriptor '" + located.descriptorPath() + "': " + e.getReason());
                     continue;
                 }
 
                 String descriptorDir = descriptorDir(located.descriptorPath());
 
-                for (ParsedManifest.Example parsedEx : parsedManifest.examples()) {
-                    if (seenIds.contains(parsedEx.id())) {
+                // Fetch all includes of this descriptor concurrently; results keep the declared order.
+                List<Future<IncludeResult>> includeFutures = new ArrayList<>();
+                for (ParsedManifest.Include include : parsedManifest.includes()) {
+                    includeFutures.add(INCLUDE_EXECUTOR.submit(() ->
+                            loadInclude(include, descriptorDir, owner, repoName, repo, located.resolvedSha())));
+                }
+
+                List<ParsedManifest.Example> inline = parsedManifest.examples();
+                List<ParsedManifest.Include> includes = parsedManifest.includes();
+                int nextInclude = 0;
+                for (int i = 0; i <= inline.size(); i++) {
+                    // Includes declared before inline entry i come first (position = inline entries before it).
+                    while (nextInclude < includes.size() && (i == inline.size() || includes.get(nextInclude).position() <= i)) {
+                        addInclude(includes.get(nextInclude), includeFutures.get(nextInclude), parsedManifest,
+                                located, sourceToken, seenIds, allExamples, skipped);
+                        nextInclude++;
+                    }
+                    if (i == inline.size()) {
+                        break;
+                    }
+                    ParsedManifest.Example parsedEx = inline.get(i);
+                    if (!seenIds.add(parsedEx.id())) {
                         log.warn("Duplicate example id '{}' in descriptor '{}' of source {}; skipping",
                                 parsedEx.id(), located.descriptorPath(), sourceToken);
+                        skipped.add("duplicate id '" + parsedEx.id() + "' in descriptor '" + located.descriptorPath() + "'");
                         continue;
                     }
-                    seenIds.add(parsedEx.id());
-
-                    String resolvedPath = resolveExamplePath(descriptorDir, parsedEx.path());
-
-                    var example = new Example()
-                            .id(parsedEx.id())
-                            .title(parsedEx.title())
-                            .kind(Example.KindEnum.fromValue(parsedEx.kind()))
-                            .path(resolvedPath)
-                            .shortDescription(parsedEx.shortDescription())
-                            .sourceRepo(parsedManifest.sourceRepo())
-                            .sourceRepoSha(parsedManifest.sourceRepoSha())
-                            .sourceRepoUrl("https://github.com/" + parsedManifest.sourceRepo()
-                                    + "/tree/" + parsedManifest.sourceRepoSha() + (resolvedPath.isEmpty() ? "" : "/" + resolvedPath))
-                            .icon(parsedEx.icon())
-                            .longDescription(parsedEx.longDescription())
-                            .operatonVersion(parsedEx.operatonVersion())
-                            .javaVersion(parsedEx.javaVersion())
-                            .integrations(parsedEx.integrations().isEmpty() ? null : parsedEx.integrations())
-                            .bpmnConcepts(parsedEx.bpmnConcepts().isEmpty() ? null : parsedEx.bpmnConcepts())
-                            .requires(parsedEx.requires())
-                            .license(parsedEx.license())
-                            .documentationUrl(parsedEx.documentationUrl())
-                            .demoVideoUrl(parsedEx.demoVideoUrl())
-                            .screenshots(parsedEx.screenshots().isEmpty() ? null : parsedEx.screenshots());
-
-                    if (!parsedEx.coordinates().isEmpty()) {
-                        example.coordinates(parsedEx.coordinates().stream()
-                                .map(c -> new Coordinate().type(Coordinate.TypeEnum.fromValue(c.type()))
-                                        .name(c.name()).label(c.label()).version(c.version()))
-                                .toList());
-                    }
-                    if (parsedEx.buildSystem() != null) {
-                        try { example.buildSystem(Example.BuildSystemEnum.fromValue(parsedEx.buildSystem())); }
-                        catch (IllegalArgumentException e) { log.debug("Unknown buildSystem value: {}", parsedEx.buildSystem()); }
-                    }
-                    if (parsedEx.runtime() != null) {
-                        try { example.runtime(Example.RuntimeEnum.fromValue(parsedEx.runtime())); }
-                        catch (IllegalArgumentException e) { log.debug("Unknown runtime value: {}", parsedEx.runtime()); }
-                    }
-                    if (parsedEx.complexity() != null) {
-                        try { example.complexity(Example.ComplexityEnum.fromValue(parsedEx.complexity())); }
-                        catch (IllegalArgumentException e) { log.debug("Unknown complexity value: {}", parsedEx.complexity()); }
-                    }
-                    if (parsedEx.lastUpdated() != null) {
-                        try { example.lastUpdated(java.time.LocalDate.parse(parsedEx.lastUpdated())); }
-                        catch (Exception e) { log.debug("Could not parse lastUpdated date: {}", parsedEx.lastUpdated()); }
-                    }
-                    if (!parsedEx.tags().isEmpty()) {
-                        List<Tag> modelTags = parsedEx.tags().stream()
-                                .map(t -> new Tag().label(t.label()).category(mapTagCategory(t.category())))
-                                .toList();
-                        example.tags(modelTags);
-                    }
-                    if (!parsedEx.authors().isEmpty()) {
-                        List<Author> modelAuthors = parsedEx.authors().stream()
-                                .map(a -> new Author().name(a.name()).url(a.url()))
-                                .toList();
-                        example.authors(modelAuthors);
-                    }
-
-                    allExamples.add(example);
+                    allExamples.add(toExample(parsedEx, parsedManifest,
+                            resolveExamplePath(descriptorDir, parsedEx.path())));
                 }
             }
 
+            String outcome = skipped.isEmpty() ? "success" : "partial";
+            if (!skipped.isEmpty()) {
+                log.warn("Source {} loaded partially: {} entr{} skipped", sourceToken, skipped.size(),
+                        skipped.size() == 1 ? "y" : "ies");
+            }
+            List<String> reportedReasons = skipped.size() > MAX_REPORTED_SKIP_REASONS
+                    ? skipped.subList(0, MAX_REPORTED_SKIP_REASONS) : skipped;
             var sourceState = new ExampleSnapshot.SourceState(
-                    sourceToken, "success", allExamples, resolvedSha, Instant.now().toString());
+                    sourceToken, outcome, allExamples, resolvedSha, Instant.now().toString());
             var status = new ExampleSourceStatus(
-                    sourceToken, "success", allExamples.size(), resolvedSha, Instant.now().toString(),
-                    java.util.Optional.empty());
+                    sourceToken, outcome, allExamples.size(), resolvedSha, Instant.now().toString(),
+                    java.util.Optional.empty(), skipped.size(), reportedReasons);
             return new LoadSourceResult(sourceState, status);
 
         } catch (Exception e) {
             log.warn("Unexpected exception loading source {}", sourceToken, e);
             return failedResult(sourceToken, "skipped:error", "Unexpected error: " + e.getMessage());
         }
+    }
+
+    /** Outcome of fetching and parsing one include: either an entry or the reason it was skipped. */
+    private record IncludeResult(ParsedManifest.Example entry, String includeDir, String skipReason) {}
+
+    private IncludeResult loadInclude(ParsedManifest.Include include, String descriptorDir, String owner,
+            String repoName, String repo, String sha) {
+        // Same commit as the descriptor, path relative to the descriptor's directory.
+        String includeFile = descriptorDir.isEmpty() ? include.path() : descriptorDir + "/" + include.path();
+        try {
+            byte[] bytes = fetchIncludeCached(owner, repoName, sha, includeFile);
+            var entry = parser.parseIncluded(bytes, repo, include.kindRequired());
+            return new IncludeResult(entry, descriptorDir(includeFile), null);
+        } catch (SourceUnavailable e) {
+            return new IncludeResult(null, null, "fetch failed: " + e.getReason());
+        } catch (ManifestRejected e) {
+            return new IncludeResult(null, null, e.getReason());
+        } catch (RuntimeException e) {
+            log.warn("Unexpected error loading include '{}' in {}/{}", include.path(), owner, repoName, e);
+            return new IncludeResult(null, null, "error: " + e.getMessage());
+        }
+    }
+
+    /** Content at a fixed commit sha is immutable, so successful fetches are cached (bounded LRU). */
+    private byte[] fetchIncludeCached(String owner, String repoName, String sha, String path) throws SourceUnavailable {
+        var key = new IncludeKey(owner + "/" + repoName, sha, path);
+        synchronized (includeCache) {
+            byte[] hit = includeCache.get(key);
+            if (hit != null) {
+                return hit;
+            }
+        }
+        byte[] bytes = fetcher.fetchDescriptor(owner, repoName, sha, path);
+        synchronized (includeCache) {
+            includeCache.put(key, bytes);
+        }
+        return bytes;
+    }
+
+    private void addInclude(ParsedManifest.Include include, Future<IncludeResult> future, ParsedManifest manifest,
+            LocatedFetchResult located, String sourceToken, Set<String> seenIds, List<Example> allExamples,
+            List<String> skipped) {
+        IncludeResult result;
+        try {
+            result = future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            result = new IncludeResult(null, null, "interrupted");
+        } catch (ExecutionException e) {
+            log.warn("Unexpected error loading include '{}' in source {}", include.path(), sourceToken, e);
+            result = new IncludeResult(null, null, "error: " + e.getCause());
+        }
+        if (result.entry() == null) {
+            log.warn("Skipping include '{}' of descriptor '{}' in source {}: {}",
+                    include.path(), located.descriptorPath(), sourceToken, result.skipReason());
+            skipped.add("include '" + include.path() + "': " + result.skipReason());
+            return;
+        }
+        var parsedEx = result.entry();
+        if (!seenIds.add(parsedEx.id())) {
+            log.warn("Duplicate example id '{}' from include '{}' of descriptor '{}' in source {}; skipping",
+                    parsedEx.id(), include.path(), located.descriptorPath(), sourceToken);
+            skipped.add("duplicate id '" + parsedEx.id() + "' from include '" + include.path() + "'");
+            return;
+        }
+        // The entry's path is relative to the included file's directory and defaults to it.
+        allExamples.add(toExample(parsedEx, manifest, resolveExamplePath(result.includeDir(), parsedEx.path())));
+    }
+
+    /** Maps a parsed entry to the API model; {@code resolvedPath} is already relative to the repository root. */
+    private Example toExample(ParsedManifest.Example parsedEx, ParsedManifest parsedManifest, String resolvedPath) {
+        var example = new Example()
+                .id(parsedEx.id())
+                .title(parsedEx.title())
+                .kind(Example.KindEnum.fromValue(parsedEx.kind()))
+                .path(resolvedPath)
+                .shortDescription(parsedEx.shortDescription())
+                .sourceRepo(parsedManifest.sourceRepo())
+                .sourceRepoSha(parsedManifest.sourceRepoSha())
+                .sourceRepoUrl("https://github.com/" + parsedManifest.sourceRepo()
+                        + "/tree/" + parsedManifest.sourceRepoSha() + (resolvedPath.isEmpty() ? "" : "/" + resolvedPath))
+                .icon(parsedEx.icon())
+                .longDescription(parsedEx.longDescription())
+                .operatonVersion(parsedEx.operatonVersion())
+                .javaVersion(parsedEx.javaVersion())
+                .integrations(parsedEx.integrations().isEmpty() ? null : parsedEx.integrations())
+                .bpmnConcepts(parsedEx.bpmnConcepts().isEmpty() ? null : parsedEx.bpmnConcepts())
+                .requires(parsedEx.requires())
+                .license(parsedEx.license())
+                .documentationUrl(parsedEx.documentationUrl())
+                .demoVideoUrl(parsedEx.demoVideoUrl())
+                .screenshots(parsedEx.screenshots().isEmpty() ? null : parsedEx.screenshots());
+
+        if (!parsedEx.coordinates().isEmpty()) {
+            example.coordinates(parsedEx.coordinates().stream()
+                    .map(c -> new Coordinate().type(Coordinate.TypeEnum.fromValue(c.type()))
+                            .name(c.name()).label(c.label()).version(c.version()))
+                    .toList());
+        }
+        if (parsedEx.buildSystem() != null) {
+            try { example.buildSystem(Example.BuildSystemEnum.fromValue(parsedEx.buildSystem())); }
+            catch (IllegalArgumentException e) { log.debug("Unknown buildSystem value: {}", parsedEx.buildSystem()); }
+        }
+        if (parsedEx.runtime() != null) {
+            try { example.runtime(Example.RuntimeEnum.fromValue(parsedEx.runtime())); }
+            catch (IllegalArgumentException e) { log.debug("Unknown runtime value: {}", parsedEx.runtime()); }
+        }
+        if (parsedEx.complexity() != null) {
+            try { example.complexity(Example.ComplexityEnum.fromValue(parsedEx.complexity())); }
+            catch (IllegalArgumentException e) { log.debug("Unknown complexity value: {}", parsedEx.complexity()); }
+        }
+        if (parsedEx.lastUpdated() != null) {
+            try { example.lastUpdated(java.time.LocalDate.parse(parsedEx.lastUpdated())); }
+            catch (Exception e) { log.debug("Could not parse lastUpdated date: {}", parsedEx.lastUpdated()); }
+        }
+        if (!parsedEx.tags().isEmpty()) {
+            List<Tag> modelTags = parsedEx.tags().stream()
+                    .map(t -> new Tag().label(t.label()).category(mapTagCategory(t.category())))
+                    .toList();
+            example.tags(modelTags);
+        }
+        if (!parsedEx.authors().isEmpty()) {
+            List<Author> modelAuthors = parsedEx.authors().stream()
+                    .map(a -> new Author().name(a.name()).url(a.url()))
+                    .toList();
+            example.authors(modelAuthors);
+        }
+
+        return example;
     }
 
     /** Returns the directory containing a descriptor, e.g., "examples/foo" for "examples/foo/.operaton-starter.yml". */

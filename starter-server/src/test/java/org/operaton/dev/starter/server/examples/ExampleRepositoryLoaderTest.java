@@ -266,4 +266,75 @@ class ExampleRepositoryLoaderTest {
 
         verify(registry).swap(argThat(snapshot -> snapshot.sources().isEmpty()));
     }
+
+    private static ParsedManifest.Example parsedEx(String id, String path, String kind) {
+        return new ParsedManifest.Example(id, "Title " + id, "Desc " + id, path,
+                List.of(), null, null, null, null, null, null, null,
+                List.of(), List.of(), null, List.of(), null, null, null, List.of(), null, kind, List.of());
+    }
+
+    private List<Example> loadWithIncludes(String descriptorPath, List<ParsedManifest.Include> includes)
+            throws Exception {
+        var sourceToken = "owner/repo@main";
+        var located = new LocatedFetchResult("yaml".getBytes(), "sha1", descriptorPath);
+        var manifest = new ParsedManifest("operaton-starter/v1", List.of(parsedEx("inline", "i", "connector")),
+                "owner/repo", "sha1", includes);
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(fetcher.fetch(sourceToken)).thenReturn(List.of(located));
+        when(parser.parse(any(), eq("owner/repo"), eq("sha1"))).thenReturn(manifest);
+        when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
+
+        loader.load();
+
+        var captor = org.mockito.ArgumentCaptor.forClass(ExampleSnapshot.class);
+        verify(registry).swap(captor.capture());
+        return captor.getValue().sources().get(0).examples();
+    }
+
+    @Test
+    void include_is_fetched_at_descriptor_sha_and_path_defaults_to_included_dir() throws Exception {
+        var bytes = "s3".getBytes();
+        when(fetcher.fetchDescriptor("owner", "repo", "sha1", "connectors/s3/extension.yml")).thenReturn(bytes);
+        when(parser.parseIncluded(bytes, "owner/repo", true)).thenReturn(parsedEx("s3", null, "connector"));
+
+        var examples = loadWithIncludes(".operaton-starter.yml",
+                List.of(new ParsedManifest.Include("connectors/s3/extension.yml", true)));
+
+        assertEquals(2, examples.size());
+        var s3 = examples.stream().filter(e -> "s3".equals(e.getId())).findFirst().orElseThrow();
+        assertEquals("connectors/s3", s3.getPath());
+        assertEquals("https://github.com/owner/repo/tree/sha1/connectors/s3", s3.getSourceRepoUrl());
+    }
+
+    @Test
+    void include_path_is_relative_to_included_file_dir_and_descriptor_dir() throws Exception {
+        var bytes = "s3".getBytes();
+        when(fetcher.fetchDescriptor("owner", "repo", "sha1", "ext/connectors/s3/extension.yml")).thenReturn(bytes);
+        when(parser.parseIncluded(bytes, "owner/repo", false)).thenReturn(parsedEx("s3", "src", "example"));
+
+        var examples = loadWithIncludes("ext/.operaton-starter.yml",
+                List.of(new ParsedManifest.Include("connectors/s3/extension.yml", false)));
+
+        var s3 = examples.stream().filter(e -> "s3".equals(e.getId())).findFirst().orElseThrow();
+        assertEquals("ext/connectors/s3/src", s3.getPath());
+    }
+
+    @Test
+    void failing_includes_skip_only_that_entry() throws Exception {
+        var ok = "ok".getBytes();
+        var broken = "broken".getBytes();
+        when(fetcher.fetchDescriptor("owner", "repo", "sha1", "a/extension.yml"))
+                .thenThrow(new SourceUnavailable("http-404"));
+        when(fetcher.fetchDescriptor("owner", "repo", "sha1", "b/extension.yml")).thenReturn(broken);
+        when(parser.parseIncluded(broken, "owner/repo", true)).thenThrow(new ManifestRejected("nested-include"));
+        when(fetcher.fetchDescriptor("owner", "repo", "sha1", "c/extension.yml")).thenReturn(ok);
+        when(parser.parseIncluded(ok, "owner/repo", true)).thenReturn(parsedEx("c", null, "plugin"));
+
+        var examples = loadWithIncludes(".operaton-starter.yml", List.of(
+                new ParsedManifest.Include("a/extension.yml", true),
+                new ParsedManifest.Include("b/extension.yml", true),
+                new ParsedManifest.Include("c/extension.yml", true)));
+
+        assertEquals(List.of("inline", "c"), examples.stream().map(Example::getId).toList());
+    }
 }

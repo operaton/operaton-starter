@@ -12,8 +12,27 @@ public record ParsedManifest(
         String apiVersion,
         List<Example> examples,
         String sourceRepo,
-        String sourceRepoSha
+        String sourceRepoSha,
+        List<Include> includes
 ) {
+
+    /** Backwards-compatible constructor for manifests without includes. */
+    public ParsedManifest(String apiVersion, List<Example> examples, String sourceRepo, String sourceRepoSha) {
+        this(apiVersion, examples, sourceRepo, sourceRepoSha, List.of());
+    }
+
+    /**
+     * An unresolved {@code - include: <path>} entry. {@code path} is validated and relative to the
+     * including descriptor's directory; {@code kindRequired} is true when it came from {@code extensions:}; {@code position} is the number of
+     * inline entries declared before it, so the loader can process entries in declared order.
+     */
+    public record Include(String path, boolean kindRequired, int position) {
+
+        /** Include that is processed after all inline entries. */
+        public Include(String path, boolean kindRequired) {
+            this(path, kindRequired, Integer.MAX_VALUE);
+        }
+    }
 
     /**
      * Represents a single example within a manifest.
