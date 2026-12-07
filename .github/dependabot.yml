@@ -114,15 +114,16 @@ updates:
       - "dependencies:docker"
 
   # ---------------------------------------------------------------------------
-  # Maintenance branch release/1.0.x
-  # Patch updates only. They run on Mondays so that the auto-merge workflow can
-  # merge them before the weekly patch release (scheduled-release.yml, Tuesdays).
+  # Maintenance branch release/1.1.x
+  # Minor and patch updates; major updates are ignored. They run on Mondays so
+  # that the auto-merge workflow can merge them before the monthly patch release
+  # (scheduled-release.yml).
   # When a new maintenance branch is created, copy this block and adjust
   # target-branch; remove the block when the branch reaches end of life.
   # ---------------------------------------------------------------------------
   - package-ecosystem: "maven"
     directory: "/"
-    target-branch: "release/1.0.x"
+    target-branch: "release/1.1.x"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -131,7 +132,7 @@ updates:
       default-days: 7
     ignore:
       - dependency-name: "*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies:maven"
     groups:
@@ -147,7 +148,7 @@ updates:
 
   - package-ecosystem: "npm"
     directory: "/starter-web"
-    target-branch: "release/1.0.x"
+    target-branch: "release/1.1.x"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -156,17 +157,17 @@ updates:
       default-days: 7
     ignore:
       - dependency-name: "*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies:npm"
     groups:
-      npm-patches:
+      npm-updates:
         patterns:
           - "*"
 
   - package-ecosystem: "npm"
     directory: "/starter-cli"
-    target-branch: "release/1.0.x"
+    target-branch: "release/1.1.x"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -175,17 +176,17 @@ updates:
       default-days: 7
     ignore:
       - dependency-name: "*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies:npm"
     groups:
-      npm-patches:
+      npm-updates:
         patterns:
           - "*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "release/1.0.x"
+    target-branch: "release/1.1.x"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -207,7 +208,7 @@ updates:
 
   - package-ecosystem: "docker"
     directory: "/"
-    target-branch: "release/1.0.x"
+    target-branch: "release/1.1.x"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -216,6 +217,6 @@ updates:
       default-days: 7
     ignore:
       - dependency-name: "*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies:docker"
