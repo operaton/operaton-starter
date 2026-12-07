@@ -54,3 +54,8 @@ Thumbs.db
 
 # JReleader
 out/jreleaser
+
+# Web UI build output was formerly written here; it is now packaged in the starter-web JAR
+starter-server/src/main/resources/static/assets/
+starter-server/src/main/resources/static/index.html
+starter-server/src/main/resources/static/favicon.ico

@@ -43,9 +43,9 @@
 
   <modules>
     <module>starter-templates</module>
+    <module>starter-web</module>
     <module>starter-server</module>
     <module>starter-archetypes</module>
-    <module>starter-web</module>
     <module>starter-cli</module>
   </modules>
 
@@ -83,6 +83,11 @@
       <dependency>
         <groupId>org.operaton.dev</groupId>
         <artifactId>starter-archetypes</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.operaton.dev</groupId>
+        <artifactId>starter-web</artifactId>
         <version>${project.version}</version>
       </dependency>
 

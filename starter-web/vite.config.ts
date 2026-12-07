@@ -10,8 +10,9 @@ export default defineConfig({
     }
   },
   build: {
-    outDir: '../starter-server/src/main/resources/static',
-    emptyOutDir: false
+    // Packaged into the starter-web JAR, which starter-server depends on (served from classpath:/static)
+    outDir: 'target/classes/static',
+    emptyOutDir: true
   },
   server: {
     proxy: {
