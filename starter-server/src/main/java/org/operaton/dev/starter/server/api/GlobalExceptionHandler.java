@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.net.URI;
 import java.util.stream.Collectors;
@@ -70,6 +71,17 @@ public class GlobalExceptionHandler {
         problem.setTitle("Invalid Request");
         problem.setDetail(ex.getMessage());
         return ResponseEntity.badRequest()
+                .contentType(PROBLEM_JSON)
+                .body(problem);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNoResource(NoResourceFoundException ex) {
+        var problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+        problem.setType(URI.create(BASE_URI + "not-found"));
+        problem.setTitle("Not Found");
+        problem.setDetail("No resource found at /" + ex.getResourcePath());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .contentType(PROBLEM_JSON)
                 .body(problem);
     }

@@ -12,12 +12,8 @@
 
   <artifactId>starter-web</artifactId>
   <name>starter-web</name>
-  <description>Vue 3 SPA for Operaton Starter web UI</description>
-  <packaging>pom</packaging>
-
-  <properties>
-    <deploy.skip>true</deploy.skip>
-  </properties>
+  <description>Vue 3 SPA for Operaton Starter web UI, packaged as static resources (classpath:/static) for starter-server</description>
+  <packaging>jar</packaging>
 
   <build>
     <plugins>
@@ -45,6 +41,7 @@
             <goals>
               <goal>npm</goal>
             </goals>
+            <!-- Vite writes the bundle to target/classes/static (see vite.config.ts) -->
             <phase>compile</phase>
             <configuration>
               <arguments>run build</arguments>

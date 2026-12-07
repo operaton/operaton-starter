@@ -20,8 +20,10 @@ Thank you for your interest in contributing. This document covers setup, project
 
 **Server only (faster for backend work):**
 ```bash
-./mvnw verify -pl starter-templates,starter-server
+./mvnw verify -pl starter-templates,starter-web,starter-server
 ```
+The server JAR serves the web UI from the `starter-web` JAR (`classpath:/static`), so `starter-web`
+is always built before `starter-server`. The built UI is never committed.
 
 **Web UI only:**
 ```bash

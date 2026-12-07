@@ -12,7 +12,7 @@ Operaton Starter is a multi-channel project generator for the Operaton BPM ecosy
 # Full build (all modules)
 ./mvnw verify
 
-# Backend only (faster iteration)
+# Backend only (faster iteration; -am also builds starter-web, whose JAR the server serves)
 ./mvnw verify -pl starter-templates,starter-server -am
 
 # Web UI development server
@@ -75,6 +75,7 @@ REST API layer. Controllers are generated from `openapi.yaml` (root level). Key 
 - All self-hosting configuration lives in `StarterProperties` and can be overridden via environment variables
 
 ### `starter-web` (Vue 3 + Vite + Tailwind CSS)
+Packaged as a JAR: Vite builds into `target/classes/static`, and `starter-server` depends on that JAR, so the server always ships the UI built in the same reactor build. Never commit built UI files to `starter-server/src/main/resources/static`.
 Dual UI paths: **Practitioner** (form-first) and **Explorer** (gallery-first). The OpenAPI-generated client lives in `src/generated/` — never edit those files manually. Build system selection is a two-step UI: first Maven vs. Gradle, then DSL choice for Gradle.
 
 ### `starter-cli` (npm: `operaton-starter`)
