@@ -28,7 +28,7 @@ on:
         required: true
         default: true
       branch:
-        description: 'Only consider this release branch (e.g. release/1.0.x). Leave empty for all.'
+        description: 'Only consider this release branch (e.g. release/1.1.x). Leave empty for all.'
         required: false
         default: ''
 
