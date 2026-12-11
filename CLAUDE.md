@@ -21,7 +21,7 @@ DOCS-ROOT               — docs/
 DETAILS-FILE            — docs/claude-details.md
 TODO-FILE               — none
 MODEL-TIERS             — haiku / sonnet / opus
-HOOK-LIST               — none installed yet
+HOOK-LIST               — .claude/hooks/protected-file-guard.sh, .claude/hooks/commit-check.sh, .claude/hooks/pending-question-reprint.sh, .claude/hooks/review-nudge.sh (wired in .claude/settings.local.json, warn only)
 PROTECTED-FILES         — .claude/protected-files.txt
 TENANT-KEY              — none (single-tenant; no database)
 RECOMMENDATION-MODE     — on-request
@@ -46,6 +46,14 @@ then say something like:
 
 If you catch yourself deferring, saying "pre-existing," or treating a bug as someone else's
 problem — stop and re-read these rules.
+
+Verify your hooks are installed, wired and answering: from the repository's top folder, run
+`bash .claude/hooks/hooks-check.sh` (it checks the hooks pack's scripts in
+.claude/hooks/protected-file-guard.sh, .claude/hooks/commit-check.sh,
+.claude/hooks/pending-question-reprint.sh and .claude/hooks/review-nudge.sh, wired in
+.claude/settings.local.json, warn only for now). Add "Hooks: verified." to the read-back only
+when it exits 0. Anything else: say "Hooks: NOT verified" with its FAIL lines, and see
+`docs/claude-details.md#context-optimization-hooks` to reinstall from the download.
 
 ---
 
@@ -820,6 +828,10 @@ rule still holds and is followed by hand.
 
 ## Reference
 
+- **Hooks:** .claude/hooks/protected-file-guard.sh, .claude/hooks/commit-check.sh,
+  .claude/hooks/pending-question-reprint.sh and .claude/hooks/review-nudge.sh, wired in
+  .claude/settings.local.json (warn only for now; local to this machine); what each does, the
+  session-start check and how to reinstall at `docs/claude-details.md#context-optimization-hooks`.
 - **Project overview, dev commands, env setup, deployment:** `README.md`, `docs/index.md` and
   the arc42 docs (`docs/arc42/`, deployment in `07-deployment-view.md`); releasing in
   `docs/release.md`.
