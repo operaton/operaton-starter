@@ -107,7 +107,7 @@ when it exits 0. Anything else: say "Hooks: NOT verified" with its FAIL lines, a
 
 - **NO silent error handling.** Every caught or returned error is logged (SLF4J in
   `starter-server`; `GlobalExceptionHandler` turns it into an RFC 7807 Problem Details response),
-  surfaced to the user (`useApiError` + `<ErrorBanner>` in `starter-web`), or passed up to a
+  surfaced to the user (the `error` refs of `useGenerate`/`useMetadata` in `starter-web/src/composables`, shown by `<ErrorBanner>`), or passed up to a
   caller that does.
 - **NO stubs.** Never return an empty value or do nothing in place of real behaviour. Implement
   fully, or fail with an explicit "not implemented: <reason>" error.
@@ -670,8 +670,8 @@ inside, recent edits, uncommitted changes or commits not in the base branch is s
   test, by default). Never fix a "file not covered" failure by adding a per-file entry to a
   shared include list or allowlist: every concurrent PR then edits the same line and they
   conflict on merge. A new directory gets one directory pattern, once.
-- **A field stored in more than one system** (validation layer, queue, stream processor,
-  warehouse) changes in all of them in the same PR, by checklist:
+- **A generation parameter lives in several places** (`openapi.yaml`, server stubs, `ProjectConfig`,
+  templates, web UI, CLI, archetype) and changes in all of them in the same PR, by checklist:
   `docs/claude-details.md#cross-system-schema-propagation`.
 - **Protected files:** see "Protected Files" above — gate at authoring time and pre-merge, never
   silently.

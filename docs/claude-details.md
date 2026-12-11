@@ -47,7 +47,7 @@ TOKEN_BUDGET_MODES  — Frugal / Parallel / Max Parallel (Parallel the default)
 
 ### Why this matters
 
-We once spent hours chasing a UI bug where a cost-summary panel silently showed zero. Root cause: a downstream query was failing because a migration hadn't been applied yet — but the surrounding `catch {}` returned a zero fallback with no logging. The failure was real, active, and completely invisible. A crash would have been debugged in five minutes; the silent catch cost hours.
+A `catch {}` that returns a fallback turns a real, active failure into an invisible one: a crash is debugged in minutes, a silent wrong value costs hours.
 
 ### Where errors go, by context
 
@@ -324,14 +324,12 @@ A skip is the answer, not an obstacle: never add `--force` to get past one. Beca
 
 ## Cross-System Schema Propagation
 
-**Trigger:** any field, column, or type added, renamed, removed, or retyped in a pipeline that stores the same logical event/record in more than one system (validation layer, message queue, stream processor, analytical store, SDK, external-facing schema).
+**Trigger:** any field, column, or type added, renamed, removed, or retyped in a pipeline that stores the same logical event/record in more than one system (here: the API contract, the server, the generation model and templates, the web UI, the CLI and the archetype).
 
-The failure mode is always the same shape: a change lands in one system and the others silently diverge — data loss, deserialization failure, or a query that returns NULL forever. The fix is a checklist. In this repository a generation parameter lives in: `openapi.yaml` (query parameters AND the JSON body schema, with its pattern), the generated server stubs, `GenerationService`'s DTO → `ProjectConfig` mapping, `ProjectConfig` and its builder, the JTE templates that read it, `MetadataProvider`/metadata responses, the web UI form and shareable-link encoding (`useShareableLink`), the generated TypeScript clients in `starter-web` and `starter-cli`, the CLI's options, the Maven archetype's properties and `RestGenerationClient`, and the docs (arc42 glossary, README). CI's `contract-check` catches stale generated clients only. The discipline:
+The failure mode is always the same shape: a change lands in one system and the others silently diverge — a parameter silently ignored by one channel, or a generated client that no longer matches the server. The fix is a checklist. In this repository a generation parameter lives in: `openapi.yaml` (query parameters AND the JSON body schema, with its pattern), the generated server stubs, `GenerationService`'s DTO → `ProjectConfig` mapping, `ProjectConfig` and its builder, the JTE templates that read it, `MetadataProvider`/metadata responses, the web UI form and shareable-link encoding (`useShareableLink`), the generated TypeScript clients in `starter-web` and `starter-cli`, the CLI's options, the Maven archetype's properties and `RestGenerationClient`, and the docs (arc42 glossary, README). CI's `contract-check` catches stale generated clients only. The discipline:
 
-- **Additive first.** New fields get defaults; never rename or drop without an explicit migration plan.
-- **Order: consumers before producers.** Update the systems that *read* the schema before the systems that *write* it — otherwise you write data nothing can parse yet.
-- **Test the full path, not just the changed hop.** After any schema change, verify producer → transport → processor → store → query returns the new field, end to end, not just that the one file you edited compiles.
-- **Removing/renaming a field is a staged operation**, not a single commit: stop writing the old field, keep reading it during a transition window, add the new field in parallel, backfill/migrate historical data if needed, only then remove the old field. Treat each removal as case-by-case — don't automate it away.
+- **Additive first.** New parameters get defaults, so existing shareable links, CLI scripts and IDE deep-links keep working; never rename or drop one without a deprecation note.
+- **Test the full path, not just the changed hop.** After any parameter change, verify request → `ProjectConfig` → generated project for every channel that sends it, not just that the one file you edited compiles.
 
 ---
 
@@ -427,8 +425,8 @@ echo $! > "$PID_FILE"
    | Generic API tests | `API_BASE_URL` | |
 
 **Reuse vs. relaunch, and parallel runs in the same folder:** "may I kill/launch" (the CWD gate) and "should I reuse" are different questions.
-- A server launched from **your** CWD → reuse it, don't launch a duplicate. A second same-folder server doubles memory for zero isolation — both would point at the same dev database/config anyway.
-- **Running tests in parallel in the same folder is fine by design**, and a second server does not make it safer — most test runners already hammer one shared server concurrently. What actually needs to be isolated is *data*, not the HTTP server: unique per-scenario tenant/org IDs, not a second process. Where parallel runs genuinely collide, the fix is unique test entities (or a fresh database branch), never a second server on a different port.
+- A server launched from **your** CWD → reuse it, don't launch a duplicate. A second same-folder server doubles memory for zero isolation — both would share the same config anyway.
+- **Running tests in parallel in the same folder is fine by design**, and a second server does not make it safer — most test runners already hammer one shared server concurrently. What actually needs to be isolated is *data*, not the HTTP server: unique per-scenario inputs (artifact IDs, temp folders), not a second process.
 
 **The silent-reuse trap:** some E2E configs have two independent notions of "where the server is" — one derived from an env var, one hardcoded in the framework's own server-launch block with `reuseExistingServer: true`. If only the env var is set, the framework can silently reuse *whatever's on the hardcoded port*, including a foreign worktree's server, without checking CWD at all. Check both halves of your E2E config before trusting a base-URL override alone.
 
@@ -469,11 +467,11 @@ Enter planning mode before writing code or mockups. Break the spec into 3–5 in
 
 Write real integration tests, not just mocked unit tests, wherever the boundary matters (a real HTTP call, a real browser, a real datastore — not an in-process handler call). Cover three categories, not just the happy path:
 
-**Attacks** — injection via user-controlled input, auth bypass, cross-tenant data access (IDOR), malformed/oversized input, and — for anything billing-adjacent — negative quantities, zero prices, duplicate submissions.
+**Attacks** — injection via user-controlled input (a `groupId`/`artifactId` that reaches a path), path traversal in example archives, malformed/oversized input, rate-limit bypass.
 
-**Edge cases** — zero/empty/null values, boundary conditions (first/last page, min/max limits, exactly-at-threshold), concurrent/racing requests, currency and rounding edge cases, missing optional fields downstream code assumes exist.
+**Edge cases** — zero/empty/null values, boundary conditions (first/last page, min/max limits, exactly-at-threshold), concurrent/racing requests, missing optional fields downstream code assumes exist.
 
-**Failure modes** — slow/timing-out dependencies, partial failure mid-transaction (what rolled back, what didn't), retries that could double-write or double-charge, resource limits (cold starts, memory caps, dead-letter scenarios) for async paths.
+**Failure modes** — slow/timing-out dependencies, a failed or partial example-archive download, retries that could double-write the cache, resource limits (archive size, memory caps).
 
 ### Self-review checklist before marking any phase complete
 
@@ -504,8 +502,6 @@ if: always() && <your-real-condition> && needs.<upstream-job>.result == 'success
 ---
 
 ## Git Merge Protocol
-
-> If your integration branch uses a merge queue, note its config and troubleshooting path here (or link to a dedicated doc) — queue behavior (speculative merges, batching windows, force-push ejection) changes what "stuck in queue" means.
 
 **A dirty working tree first.** If there are modified files, commit them first (a WIP commit you can squash later) — merging with a dirty working tree fails with "local changes would be overwritten" and leaves the tree in a half-merged state. Never set them aside with a hand-rolled `git stash`: the stash stack is shared by every worktree and session of the repository, and a bare `pop` can restore someone else's work.
 
@@ -593,8 +589,6 @@ Always check: no duplicate sequence numbers, full quality gate green, and — fo
 **Uncommitted files rule:** status-check before every commit and ask which files belong; status-check again after every commit; never claim "everything committed" while the status check disagrees; list anything left over explicitly.
 
 **Branch merge rules:** never merge a `release/*.x` maintenance branch into `main` without explicit sign-off — the flow is one-directional (work branch → `main`; fixes for a maintenance line are cherry-picked onto `release/<major>.<minor>.x`). If a maintenance branch has a fix `main` needs, ask first and prefer cherry-picking the specific commit over a full branch merge.
-
-**Changelog append-hotspot (if you use one flat CHANGELOG.md):** every concurrent PR that appends to the same anchor line in one file conflicts with every other PR doing the same thing — and a merge queue typically won't honor a custom union merge driver, so it ejects them even when a local merge would succeed. Use per-PR changelog fragment files instead, compiled at release time.
 
 ---
 

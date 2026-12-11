@@ -6,11 +6,12 @@ auto-merge and the workflow security check. Every change here is scanned by `ziz
 ## Conventions
 
 - Every `uses:` is pinned to a full 40-character commit SHA followed by a `# v<version>` comment
-  (30 of 30 `uses:` lines). Dependabot bumps the SHA and the comment together.
-  Verify: `grep -nE 'uses:' .github/workflows/*.yml | grep -vE '@[0-9a-f]{40} # v'` prints nothing.
+  (29 of 30 `uses:` lines; the jreleaser action's comment at `release.yml:203` lacks the `v`). Dependabot
+  bumps the SHA and the comment together.
+  Verify: `grep -nE 'uses:' .github/workflows/*.yml | grep -vE '@[0-9a-f]{40} # v'` prints only `release.yml:203`.
 - Every `actions/checkout` step sets `persist-credentials: false`, unless the step carries a
-  `# zizmor: ignore[artipacked] <reason>` comment because it must push (12 of 13 checkout steps;
-  the release steps that push the version commit are the exception).
+  `# zizmor: ignore[artipacked] <reason>` comment because it must push (11 of 13 checkout steps;
+  the other two carry `zizmor: ignore[artipacked]`: `release.yml:152` and `:234`, which push the release and version-bump commits).
 - Every workflow declares `permissions:`, least privilege, at the top or per job (8 of 8).
 - A `# zizmor: ignore[<rule>]` comment always states why on the same line (8 of 8). Never add a
   bare ignore to silence the check.
