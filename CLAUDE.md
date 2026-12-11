@@ -473,7 +473,14 @@ switch with "frugal", "max parallel" or "parallel --cap=N".
 | Architectural decisions | strongest tier | n/a |
 | Implementation from an approved plan | mid tier | the plan touches a halting gate, a protected file or shared library code |
 | Research / open-ended debugging | strongest tier | n/a |
-| `<roster agent>` (one row per generated agent) | its default tier | its escalate-when rule, from `bootstrap-agents` |
+| `generation-engine-expert` | mid tier | `GenerationEngine`/`ProjectConfig` or a shared template changes → strongest |
+| `examples-gallery-expert` | mid tier | fetch, path safety or size limits change → strongest |
+| `api-engineer` | mid tier | `openapi.yaml`, rate limiting or CORS change → strongest |
+| `frontend-builder` | mid tier | shared composables or the shareable-link round-trip change → strongest |
+| `security-reviewer` | strongest tier | n/a |
+| `test-engineer` | mid tier | a critical-path change or a flaky test → strongest |
+| `code-reviewer` | strongest tier | n/a |
+| `docs-writer` | cheapest tier | contract or procedure docs → mid |
 
 Tier words: cheapest / mid / strongest (`bootstrap-agents` calls the same tiers cheapest /
 standard / high-reasoning). A roster row's model is the default in that agent's file. The dispatcher overrides it at launch
@@ -788,8 +795,17 @@ Four parallel jobs run on every PR (`.github/workflows/ci.yml`):
    build each generated project. Today every cell runs the same `mvn verify -pl
    starter-templates -am` (`ci.yml:47-53`) and builds no generated project; making it build them
    is an open follow-up. Until then this job is not evidence for the domain invariant.
+   Separately, `.github/workflows/affected-matrix.yml` (on pull requests that change
+   `starter-templates/src/main/jte/**`) generates and builds the project for each affected
+   type × build system; engine, server and model changes do not trigger it.
 3. `contract-check` — verifies regenerated clients match the committed `openapi.yaml`
 4. `lint-web` — ESLint, Vitest, axe-core a11y audit
+
+### Examples refresh endpoint is deliberately unauthenticated
+
+`POST /api/v1/examples/refresh` has no authentication in v1 on purpose
+(`starter-server/src/main/java/org/operaton/dev/starter/server/examples/api/ExampleRefreshController.java:21`,
+Architecture A9). Don't "fix" it as a bug; adding auth is an open product decision (a follow-up).
 
 ### Agent configuration is local to this machine
 
