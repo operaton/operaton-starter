@@ -5,11 +5,16 @@ import { useMetadata } from '@/composables/useMetadata'
 import { useProjectForm } from '@/composables/useProjectForm'
 import { useGenerate } from '@/composables/useGenerate'
 import ErrorBanner from '@/components/ErrorBanner.vue'
+import OptionGroup, { type Option } from '@/features/configure/OptionGroup.vue'
+import SwitchRow from '@/features/configure/SwitchRow.vue'
+import ProgressStrip from '@/features/configure/ProgressStrip.vue'
+import FieldHeader from '@/features/configure/FieldHeader.vue'
+import { javaPackage } from '@/features/configure/cli'
 import FileTreePreview from '@/components/FileTreePreview.vue'
 import ActionPanel from '@/components/ActionPanel.vue'
 
 const route = useRoute()
-const { data: metadata, error: metadataError } = useMetadata()
+const { data: metadata, isLoading: metadataLoading, error: metadataError } = useMetadata()
 const {
   form,
   errors,
@@ -17,20 +22,16 @@ const {
   initFromQuery,
   isProjectTypeFromQuery,
   buildSystemCategory,
-  gradleDsl,
-  router,
+  gradleDsl
 } = useProjectForm()
 const { isGenerating, error: generateError, generate } = useGenerate()
 
 const successMsg = ref<string | null>(null)
-const helpOpen = ref<Record<string, boolean>>({})
+const downloaded = ref(false)
+const moreToggled = ref(false)
 const hasGroupIdQuery = computed(
   () => typeof route.query.groupId === 'string' && route.query.groupId.trim().length > 0
 )
-
-function toggleHelp(field: string) {
-  helpOpen.value[field] = !helpOpen.value[field]
-}
 
 // Initialize from query params.
 // With a projectType param (card/use-case arrival): lock project type as read-only.
@@ -39,6 +40,19 @@ function toggleHelp(field: string) {
 onMounted(() => {
   initFromQuery(route.query as Record<string, string>)
 })
+
+// "← Change" stays on /configure with the project type param removed (other params kept) and unlocks the selector.
+const changeTarget = computed(() => {
+  const query = { ...route.query }
+  delete query.projectType
+  return { path: '/configure', query }
+})
+watch(
+  () => route.query.projectType,
+  (pt) => {
+    if (pt === undefined) isProjectTypeFromQuery.value = false
+  }
+)
 
 // FR-2.4: if PROCESS_APPLICATION is absent from metadata, fall back to the first available type
 watch(
@@ -66,9 +80,86 @@ watch(
   { immediate: true }
 )
 
+// The progress strip's "Download" step is done only for the config that was downloaded.
+watch(
+  form,
+  () => {
+    downloaded.value = false
+  },
+  { deep: true }
+)
+
+// Name and version live under "More"; keep it open while either has an error.
+const moreOpen = computed(
+  () => moreToggled.value || !!errors.value.projectName || !!errors.value.version
+)
+
+// Same rule as ProjectConfig.javaPackage(); only shown while both parts are valid.
+const packageName = computed(() =>
+  errors.value.groupId || errors.value.artifactId
+    ? null
+    : javaPackage(form.groupId, form.artifactId)
+)
+
+// One-line card hints; the full metadata description stays in the tooltip and the "?" help.
+const TYPE_HINTS: Record<string, string> = {
+  PROCESS_APPLICATION: 'Spring Boot, embedded engine',
+  PROCESS_ARCHIVE: 'WAR for a shared engine',
+  DMN_PROJECT: 'Decisions only'
+}
+const typeOptions = computed<Option[]>(() =>
+  (metadata.value?.projectTypes ?? []).map((pt) => ({
+    value: pt.id,
+    label: pt.displayName,
+    hint: TYPE_HINTS[pt.id] ?? pt.description,
+    title: pt.description
+  }))
+)
+const typeHelp = computed(() =>
+  (metadata.value?.projectTypes ?? [])
+    .map((pt) => `${pt.displayName}: ${pt.description}`)
+    .join('\n')
+)
+const buildOptions: Option[] = [
+  { value: 'MAVEN', label: 'Maven' },
+  { value: 'GRADLE_GROOVY', label: 'Gradle · Groovy' },
+  { value: 'GRADLE_KOTLIN', label: 'Gradle · Kotlin' }
+]
+const javaOptions = computed<Option[]>(() =>
+  (metadata.value?.globalOptions.javaVersions.options ?? [17, 21, 25]).map((v) => ({
+    value: v,
+    label: String(v)
+  }))
+)
+const deploymentOptions: Option[] = [
+  { value: 'TOMCAT', label: 'Tomcat' },
+  { value: 'STANDALONE_ENGINE', label: 'Standalone Engine' }
+]
+const updaterOptions: Option[] = [
+  { value: 'RENOVATE', label: 'Renovate' },
+  { value: 'DEPENDABOT', label: 'Dependabot' }
+]
+
+// The category/DSL refs in useProjectForm stay the source of truth (they drive validation and
+// form.buildSystem); the single segmented control maps onto them.
+const buildChoice = computed<string | null>(() =>
+  buildSystemCategory.value === 'maven' ? 'MAVEN' : gradleDsl.value
+)
+function setBuild(value: string | number) {
+  if (value === 'MAVEN') {
+    buildSystemCategory.value = 'maven'
+    gradleDsl.value = null
+  } else {
+    buildSystemCategory.value = 'gradle'
+    gradleDsl.value = value as 'GRADLE_GROOVY' | 'GRADLE_KOTLIN'
+  }
+}
+
 // Selected project type manifest
 const selectedTypeManifest = computed(() => {
-  return metadata.value?.projectTypes.find((pt) => pt.id === form.projectType)?.templateManifest ?? []
+  return (
+    metadata.value?.projectTypes.find((pt) => pt.id === form.projectType)?.templateManifest ?? []
+  )
 })
 
 // Display name for read-only project type banner
@@ -84,6 +175,7 @@ async function handleGenerate() {
   successMsg.value = null
   const ok = await generate({ ...form }, form.artifactId)
   if (ok) {
+    downloaded.value = true
     successMsg.value = `Downloaded ${form.artifactId}.zip`
     setTimeout(() => {
       successMsg.value = null
@@ -114,278 +206,330 @@ const helpText: Record<string, string> = {
 </script>
 
 <template>
-  <div class="min-h-screen bg-neutral-50">
-    <!-- Back nav -->
-    <div class="bg-neutral-0 border-b border-neutral-200 px-6 md:px-8 py-3">
-      <RouterLink to="/" class="text-sm text-neutral-500 hover:text-primary inline-flex items-center gap-1">
-        ← Back to gallery
-      </RouterLink>
+  <div class="min-h-screen bg-page text-ink flex flex-col">
+    <h1 class="sr-only">Configure your project</h1>
+
+    <div class="bg-white border-b border-line">
+      <div class="max-w-[1280px] mx-auto px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <ProgressStrip :downloaded="downloaded" />
+        <span class="text-[13px] text-body2">Changes save to the link automatically</span>
+      </div>
     </div>
 
-    <ErrorBanner :error="metadataError" />
+    <div
+      class="flex-1 w-full max-w-[1280px] mx-auto px-6 pt-7 pb-10 flex flex-wrap gap-6 items-start box-border"
+    >
+      <div class="basis-full flex flex-col gap-3 empty:hidden">
+        <ErrorBanner :error="metadataError" />
+        <ErrorBanner :error="generateError" />
+        <div
+          v-if="successMsg"
+          role="status"
+          aria-live="polite"
+          class="text-sm text-green-800 bg-green-50 border border-green-200 rounded-lg p-3"
+        >
+          ✓ {{ successMsg }}
+        </div>
+      </div>
 
-    <div class="max-w-content mx-auto px-6 md:px-8 py-8 flex flex-col md:flex-row gap-8">
-      <!-- Form Panel -->
-      <div class="md:w-96 flex-shrink-0">
-        <form novalidate @submit.prevent="handleGenerate">
-          <!-- Identity -->
-          <fieldset class="bg-neutral-0 border border-neutral-200 rounded-s p-5 mb-4">
-            <legend class="text-xs font-semibold text-neutral-500 uppercase tracking-wide px-1">Project Identity</legend>
-
-            <!-- Group ID -->
-            <div class="mb-4">
-              <div class="flex items-center gap-1 mb-1">
-                <label for="groupId" class="text-sm font-medium text-neutral-900">Group ID</label>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Group ID'" :aria-expanded="helpOpen.groupId" @click="toggleHelp('groupId')">?</button>
-              </div>
-              <div v-show="helpOpen.groupId" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mb-1">{{ helpText.groupId }}</div>
-              <input id="groupId" v-model="form.groupId" type="text" autocomplete="off" spellcheck="false"
-                     class="w-full px-3 py-2 text-sm border rounded-s font-mono focus:outline-none focus:ring-2 focus:ring-primary/20"
-                     :class="errors.groupId ? 'border-red-400' : 'border-neutral-200'"
-                     :aria-describedby="errors.groupId ? 'groupId-error' : undefined" />
-              <p v-if="errors.groupId" id="groupId-error" role="alert" class="text-xs text-red-600 mt-1">{{ errors.groupId }}</p>
-            </div>
-
-            <!-- Artifact ID -->
-            <div class="mb-4">
-              <div class="flex items-center gap-1 mb-1">
-                <label for="artifactId" class="text-sm font-medium text-neutral-900">Artifact ID</label>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Artifact ID'" :aria-expanded="helpOpen.artifactId" @click="toggleHelp('artifactId')">?</button>
-              </div>
-              <div v-show="helpOpen.artifactId" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mb-1">{{ helpText.artifactId }}</div>
-              <input id="artifactId" v-model="form.artifactId" type="text" autocomplete="off" spellcheck="false"
-                     class="w-full px-3 py-2 text-sm border rounded-s font-mono focus:outline-none focus:ring-2 focus:ring-primary/20"
-                     :class="errors.artifactId ? 'border-red-400' : 'border-neutral-200'"
-                     :aria-describedby="errors.artifactId ? 'artifactId-error' : undefined" />
-              <p v-if="errors.artifactId" id="artifactId-error" role="alert" class="text-xs text-red-600 mt-1">{{ errors.artifactId }}</p>
-            </div>
-
-            <!-- Project Name -->
-            <div>
-              <div class="flex items-center gap-1 mb-1">
-                <label for="projectName" class="text-sm font-medium text-neutral-900">Project Name</label>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Project Name'" :aria-expanded="helpOpen.projectName" @click="toggleHelp('projectName')">?</button>
-              </div>
-              <div v-show="helpOpen.projectName" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mb-1">{{ helpText.projectName }}</div>
-              <input id="projectName" v-model="form.projectName" type="text"
-                     class="w-full px-3 py-2 text-sm border rounded-s focus:outline-none focus:ring-2 focus:ring-primary/20"
-                     :class="errors.projectName ? 'border-red-400' : 'border-neutral-200'"
-                     :aria-describedby="errors.projectName ? 'projectName-error' : undefined" />
-              <p v-if="errors.projectName" id="projectName-error" role="alert" class="text-xs text-red-600 mt-1">{{ errors.projectName }}</p>
-            </div>
-
-            <!-- Version -->
-            <div>
-              <label for="version" class="text-sm font-medium text-neutral-900 block mb-1">Version</label>
-              <input id="version" v-model="form.version" type="text" autocomplete="off"
-                     class="w-full px-3 py-2 text-sm border rounded-s font-mono focus:outline-none focus:ring-2 focus:ring-primary/20"
-                     :class="errors.version ? 'border-red-400' : 'border-neutral-200'"
-                     :aria-describedby="errors.version ? 'version-error' : undefined" />
-              <p v-if="errors.version" id="version-error" role="alert" class="text-xs text-red-600 mt-1">{{ errors.version }}</p>
-            </div>
-          </fieldset>
-
-          <!-- Build Options -->
-          <fieldset class="bg-neutral-0 border border-neutral-200 rounded-s p-5 mb-4">
-            <legend class="text-xs font-semibold text-neutral-500 uppercase tracking-wide px-1">Build Options</legend>
-
-            <!-- Project Type: read-only banner when arriving from gallery or shareable link -->
-            <div v-if="isProjectTypeFromQuery" class="mb-4">
-              <div class="flex items-center justify-between bg-primary/5 border border-primary/20 rounded-s px-4 py-3">
-                <div>
-                  <span class="text-xs font-semibold text-neutral-500 uppercase tracking-wide block mb-0.5">Project type</span>
-                  <span class="text-sm font-semibold text-primary">{{ projectTypeDisplayName }}</span>
-                </div>
-                <RouterLink to="/" class="text-xs text-neutral-400 hover:text-primary transition-colors whitespace-nowrap ml-4">
-                  ← Change
-                </RouterLink>
-              </div>
-            </div>
-
-            <!-- Project Type: editable selector (Practitioner direct-access path) -->
-            <div v-else class="mb-4">
-              <div class="flex items-center gap-1 mb-2">
-                <span class="text-sm font-medium text-neutral-900">Project Type</span>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Project Type'" :aria-expanded="helpOpen.projectType" @click="toggleHelp('projectType')">?</button>
-              </div>
-              <div v-show="helpOpen.projectType" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mb-2">{{ helpText.projectType }}</div>
-              <div class="space-y-2" role="radiogroup" aria-label="Project Type">
-                <label v-for="pt in (metadata?.projectTypes ?? [])" :key="pt.id"
-                       class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" :value="pt.id" v-model="form.projectType" class="accent-primary" />
-                  {{ pt.displayName }}
-                </label>
-              </div>
-            </div>
-
-            <!-- Deployment Target (only for PROCESS_ARCHIVE) -->
-            <div v-if="form.projectType === 'PROCESS_ARCHIVE'" class="mb-4">
-              <div class="flex items-center gap-1 mb-2">
-                <span class="text-sm font-medium text-neutral-900">Deployment Target</span>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Deployment Target'" :aria-expanded="helpOpen.deploymentTarget" @click="toggleHelp('deploymentTarget')">?</button>
-              </div>
-              <div v-show="helpOpen.deploymentTarget" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mb-2">{{ helpText.deploymentTarget }}</div>
-              <div class="space-y-2" role="radiogroup" aria-label="Deployment Target">
-                <label class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" value="TOMCAT" v-model="form.deploymentTarget" class="accent-primary" />
-                  Tomcat
-                </label>
-                <label class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" value="STANDALONE_ENGINE" v-model="form.deploymentTarget" class="accent-primary" />
-                  Standalone Engine
-                </label>
-              </div>
-              <p v-if="errors.deploymentTarget" role="alert" class="text-xs text-red-600 mt-1">{{ errors.deploymentTarget }}</p>
-            </div>
-
-            <!-- Build System — two-step: Maven vs Gradle, then Gradle DSL (FR10) -->
-            <div class="mb-4">
-              <div class="flex items-center gap-1 mb-2">
-                <span class="text-sm font-medium text-neutral-900">Build System</span>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Build System'" :aria-expanded="helpOpen.buildSystem" @click="toggleHelp('buildSystem')">?</button>
-              </div>
-              <div v-show="helpOpen.buildSystem" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mb-2">{{ helpText.buildSystem }}</div>
-              <!-- Step 1: Maven vs Gradle -->
-              <div class="space-y-2 mb-3" role="radiogroup" aria-label="Build Tool">
-                <label class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" value="maven" v-model="buildSystemCategory" class="accent-primary"
-                         @change="gradleDsl = null" />
-                  Maven
-                </label>
-                <label class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" value="gradle" v-model="buildSystemCategory" class="accent-primary" />
-                  Gradle
-                </label>
-              </div>
-              <!-- Step 2: Gradle DSL (only shown when Gradle selected) -->
-              <div v-if="buildSystemCategory === 'gradle'" class="ml-5 space-y-2" role="radiogroup" aria-label="Gradle DSL">
-                <p class="text-xs text-neutral-500 mb-1">Choose DSL:</p>
-                <label class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" value="GRADLE_GROOVY" v-model="gradleDsl" class="accent-primary" />
-                  Groovy DSL
-                </label>
-                <label class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" value="GRADLE_KOTLIN" v-model="gradleDsl" class="accent-primary" />
-                  Kotlin DSL
-                </label>
-              </div>
-              <p v-if="errors.buildSystem" role="alert" class="text-xs text-red-600 mt-1">{{ errors.buildSystem }}</p>
-            </div>
-
-            <!-- Java Version -->
-            <div>
-              <div class="flex items-center gap-1 mb-2">
-                <span class="text-sm font-medium text-neutral-900">Java Version</span>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Java Version'" :aria-expanded="helpOpen.javaVersion" @click="toggleHelp('javaVersion')">?</button>
-              </div>
-              <div v-show="helpOpen.javaVersion" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mb-2">{{ helpText.javaVersion }}</div>
-              <div class="flex gap-4" role="radiogroup" aria-label="Java Version">
-                <label v-for="v in (metadata?.globalOptions.javaVersions.options ?? [17, 21, 25])" :key="v"
-                       class="flex items-center gap-1 text-sm cursor-pointer">
-                  <input type="radio" :value="v" v-model="form.javaVersion" class="accent-primary" />
-                  {{ v }}
-                </label>
-              </div>
-            </div>
-          </fieldset>
-
-          <!-- Extras -->
-          <fieldset class="bg-neutral-0 border border-neutral-200 rounded-s p-5 mb-4">
-            <legend class="text-xs font-semibold text-neutral-500 uppercase tracking-wide px-1">Extras</legend>
-
-            <!-- GitHub Actions CI/CD (hidden for PROCESS_ARCHIVE — not applicable) -->
-            <div v-if="form.projectType !== 'PROCESS_ARCHIVE'" class="mb-3">
-              <label class="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" v-model="form.githubActions" class="accent-primary w-4 h-4" />
-                <span class="text-sm text-neutral-900">GitHub Actions CI/CD</span>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: GitHub Actions'" :aria-expanded="helpOpen.githubActions" @click.prevent="toggleHelp('githubActions')">?</button>
-              </label>
-              <div v-show="helpOpen.githubActions" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mt-1 ml-6">{{ helpText.githubActions }}</div>
-            </div>
-
-            <!-- Docker Compose -->
-            <div class="mb-4">
-              <label class="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" v-model="form.dockerCompose" class="accent-primary w-4 h-4" />
-                <span class="text-sm text-neutral-900">Docker Compose</span>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Docker Compose'" :aria-expanded="helpOpen.dockerCompose" @click.prevent="toggleHelp('dockerCompose')">?</button>
-              </label>
-              <div v-show="helpOpen.dockerCompose" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mt-1 ml-6">{{ helpText.dockerCompose }}</div>
-            </div>
-
-            <!-- Dependency Updates: opt-in checkbox + sub-option (FR13, FR56) -->
-            <div>
-              <label class="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" class="accent-primary w-4 h-4"
-                       :checked="!!form.dependencyUpdater"
-                       @change="(e) => { form.dependencyUpdater = (e.target as HTMLInputElement).checked ? 'RENOVATE' : undefined }" />
-                <span class="text-sm text-neutral-900">Dependency Updates</span>
-                <button type="button" class="w-4 h-4 rounded-full bg-neutral-200 text-neutral-500 text-xs inline-flex items-center justify-center hover:bg-primary hover:text-white transition-colors"
-                        :aria-label="'Help: Dependency Updates'" :aria-expanded="helpOpen.dependencyUpdater" @click.prevent="toggleHelp('dependencyUpdater')">?</button>
-              </label>
-              <div v-show="helpOpen.dependencyUpdater" role="note" class="text-xs text-neutral-500 bg-neutral-50 p-2 rounded mt-1 ml-6">{{ helpText.dependencyUpdater }}</div>
-              <div v-if="form.dependencyUpdater" class="ml-6 mt-2 flex gap-4" role="radiogroup" aria-label="Dependency Updater">
-                <label class="flex items-center gap-1 text-sm cursor-pointer">
-                  <input type="radio" value="RENOVATE" v-model="form.dependencyUpdater" class="accent-primary" />
-                  Renovate
-                </label>
-                <label class="flex items-center gap-1 text-sm cursor-pointer">
-                  <input type="radio" value="DEPENDABOT" v-model="form.dependencyUpdater" class="accent-primary" />
-                  Dependabot
-                </label>
-              </div>
-            </div>
-          </fieldset>
-
-          <!-- Generate button -->
-          <button
-            type="submit"
-            :disabled="isGenerating || !isValid"
-            class="w-full bg-primary text-white py-3 rounded-s font-semibold text-base hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            :aria-busy="isGenerating"
+      <form
+        id="configure-form"
+        novalidate
+        class="flex-[1_1_460px] min-w-0 flex flex-col gap-5"
+        @submit.prevent="handleGenerate"
+      >
+        <!-- Project type -->
+        <section class="bg-white border border-line rounded-[14px] p-6 flex flex-col gap-4">
+          <h2 class="m-0 text-base font-bold">Project type</h2>
+          <FieldHeader
+            v-if="typeHelp"
+            label="About the project types"
+            :help="typeHelp"
+            help-id="projectType-help"
+          />
+          <div
+            v-if="metadataLoading && !metadata"
+            class="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-[10px]"
+            aria-busy="true"
           >
-            <span v-if="isGenerating">Generating...</span>
-            <span v-else>Generate &amp; Download ↓</span>
-          </button>
-
-          <!-- Success / Error feedback -->
-          <div v-if="successMsg" role="status" aria-live="polite"
-               class="mt-3 text-sm text-green-700 bg-green-50 border border-green-200 rounded-s p-3 text-center">
-            ✓ {{ successMsg }}
+            <div
+              v-for="i in 3"
+              :key="i"
+              class="min-h-[76px] rounded-[10px] bg-chip animate-pulse"
+            />
           </div>
-          <ErrorBanner :error="generateError" />
-        </form>
-      </div>
+          <p v-else-if="!typeOptions.length" class="m-0 text-sm text-body2">
+            Project types could not be loaded. Reload the page to try again.
+          </p>
+          <template v-else>
+            <OptionGroup
+              label="Project type"
+              variant="cards"
+              :options="typeOptions"
+              :model-value="form.projectType"
+              :locked="isProjectTypeFromQuery"
+              :describedby="isProjectTypeFromQuery ? 'projectType-locked' : undefined"
+              @update:model-value="form.projectType = $event as typeof form.projectType"
+            />
+            <p
+              v-if="isProjectTypeFromQuery"
+              id="projectType-locked"
+              class="m-0 text-[13px] text-body2"
+            >
+              The project type was set by the link you followed and cannot be changed here.
+              <RouterLink
+                :to="changeTarget"
+                class="font-semibold text-primary underline"
+                data-testid="change-project-type"
+                >← Change</RouterLink
+              >
+            </p>
+          </template>
+          <p v-if="errors.projectType" role="alert" class="m-0 text-xs text-red-600">
+            {{ errors.projectType }}
+          </p>
+        </section>
 
-      <!-- Preview + Action Panel -->
-      <div class="flex-1 min-w-0">
-        <!-- Mobile: collapsible details -->
-        <details class="md:hidden mb-4 bg-neutral-0 border border-neutral-200 rounded-s">
-          <summary class="text-sm font-medium text-neutral-700 p-4 cursor-pointer">File Structure Preview</summary>
-          <div class="p-4 border-t border-neutral-200">
-            <FileTreePreview :manifest="selectedTypeManifest" :config="form" />
+        <!-- Identity -->
+        <section class="bg-white border border-line rounded-[14px] p-6 flex flex-col gap-4">
+          <h2 class="m-0 text-base font-bold">Identity</h2>
+          <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3.5">
+            <div class="flex flex-col gap-1.5 min-w-0">
+              <FieldHeader
+                for-id="groupId"
+                label="Group ID"
+                :help="helpText.groupId"
+                help-id="groupId-help"
+              />
+              <input
+                id="groupId"
+                v-model="form.groupId"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                class="w-full min-h-[44px] px-3 py-2.5 text-sm font-mono border rounded-lg text-ink"
+                :class="errors.groupId ? 'border-red-600' : 'border-line-strong'"
+                :aria-invalid="errors.groupId ? 'true' : undefined"
+                :aria-describedby="errors.groupId ? 'groupId-error' : undefined"
+              />
+              <p
+                v-if="errors.groupId"
+                id="groupId-error"
+                role="alert"
+                class="m-0 text-xs text-red-600"
+              >
+                {{ errors.groupId }}
+              </p>
+            </div>
+            <div class="flex flex-col gap-1.5 min-w-0">
+              <FieldHeader
+                for-id="artifactId"
+                label="Artifact ID"
+                :help="helpText.artifactId"
+                help-id="artifactId-help"
+              />
+              <input
+                id="artifactId"
+                v-model="form.artifactId"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                class="w-full min-h-[44px] px-3 py-2.5 text-sm font-mono border rounded-lg text-ink"
+                :class="errors.artifactId ? 'border-red-600' : 'border-line-strong'"
+                :aria-invalid="errors.artifactId ? 'true' : undefined"
+                :aria-describedby="errors.artifactId ? 'artifactId-error' : undefined"
+              />
+              <p
+                v-if="errors.artifactId"
+                id="artifactId-error"
+                role="alert"
+                class="m-0 text-xs text-red-600"
+              >
+                {{ errors.artifactId }}
+              </p>
+            </div>
           </div>
-        </details>
+          <p class="m-0 text-[13px] text-body2 break-words">
+            <template v-if="packageName"
+              >Package <code class="font-mono text-ink">{{ packageName }}</code> ·
+            </template>
+            <button
+              type="button"
+              class="min-h-[40px] px-1 font-semibold text-primary underline"
+              :aria-expanded="moreOpen ? 'true' : 'false'"
+              aria-controls="identity-more"
+              @click="moreToggled = !moreToggled"
+            >
+              {{ moreOpen ? 'Hide' : 'More' }}: name and version
+            </button>
+          </p>
+          <div
+            v-show="moreOpen"
+            id="identity-more"
+            class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3.5"
+          >
+            <div class="flex flex-col gap-1.5 min-w-0">
+              <FieldHeader
+                for-id="projectName"
+                label="Project name"
+                :help="helpText.projectName"
+                help-id="projectName-help"
+              />
+              <input
+                id="projectName"
+                v-model="form.projectName"
+                type="text"
+                class="w-full min-h-[44px] px-3 py-2.5 text-sm border rounded-lg text-ink"
+                :class="errors.projectName ? 'border-red-600' : 'border-line-strong'"
+                :aria-invalid="errors.projectName ? 'true' : undefined"
+                :aria-describedby="errors.projectName ? 'projectName-error' : undefined"
+              />
+              <p
+                v-if="errors.projectName"
+                id="projectName-error"
+                role="alert"
+                class="m-0 text-xs text-red-600"
+              >
+                {{ errors.projectName }}
+              </p>
+            </div>
+            <div class="flex flex-col gap-1.5 min-w-0">
+              <FieldHeader for-id="version" label="Version" help-id="version-help" />
+              <input
+                id="version"
+                v-model="form.version"
+                type="text"
+                autocomplete="off"
+                class="w-full min-h-[44px] px-3 py-2.5 text-sm font-mono border rounded-lg text-ink"
+                :class="errors.version ? 'border-red-600' : 'border-line-strong'"
+                :aria-invalid="errors.version ? 'true' : undefined"
+                :aria-describedby="errors.version ? 'version-error' : undefined"
+              />
+              <p
+                v-if="errors.version"
+                id="version-error"
+                role="alert"
+                class="m-0 text-xs text-red-600"
+              >
+                {{ errors.version }}
+              </p>
+            </div>
+          </div>
+        </section>
 
-        <!-- Desktop: always visible -->
-        <div class="hidden md:block mb-6">
-          <FileTreePreview :manifest="selectedTypeManifest" :config="form" />
-        </div>
+        <!-- Build -->
+        <section class="bg-white border border-line rounded-[14px] p-6 flex flex-col gap-[18px]">
+          <h2 class="m-0 text-base font-bold">Build</h2>
 
-        <!-- Action Panel -->
-        <div class="bg-neutral-0 border border-neutral-200 rounded-s p-5">
-          <ActionPanel :config="form" :is-valid="isValid" @generate="handleGenerate" />
-        </div>
+          <div v-if="form.projectType === 'PROCESS_ARCHIVE'" class="flex flex-col gap-2">
+            <FieldHeader
+              label="Deployment target"
+              :help="helpText.deploymentTarget"
+              help-id="deploymentTarget-help"
+            />
+            <OptionGroup
+              label="Deployment target"
+              variant="segmented"
+              :options="deploymentOptions"
+              :model-value="form.deploymentTarget"
+              @update:model-value="form.deploymentTarget = $event as 'TOMCAT' | 'STANDALONE_ENGINE'"
+            />
+            <p v-if="errors.deploymentTarget" role="alert" class="m-0 text-xs text-red-600">
+              {{ errors.deploymentTarget }}
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <FieldHeader
+              label="Build tool"
+              :help="helpText.buildSystem"
+              help-id="buildSystem-help"
+            />
+            <OptionGroup
+              label="Build tool"
+              variant="segmented"
+              :options="buildOptions"
+              :model-value="buildChoice"
+              @update:model-value="setBuild"
+            />
+            <p v-if="errors.buildSystem" role="alert" class="m-0 text-xs text-red-600">
+              {{ errors.buildSystem }}
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <FieldHeader label="Java" :help="helpText.javaVersion" help-id="javaVersion-help" />
+            <OptionGroup
+              label="Java version"
+              variant="chips"
+              :options="javaOptions"
+              :model-value="form.javaVersion"
+              @update:model-value="form.javaVersion = $event as typeof form.javaVersion"
+            />
+            <p v-if="errors.javaVersion" role="alert" class="m-0 text-xs text-red-600">
+              {{ errors.javaVersion }}
+            </p>
+          </div>
+        </section>
+
+        <!-- Extras -->
+        <section class="bg-white border border-line rounded-[14px] px-6 py-2 flex flex-col">
+          <h2 class="mt-4 mb-1 text-base font-bold">Extras</h2>
+          <SwitchRow
+            v-if="form.projectType !== 'PROCESS_ARCHIVE'"
+            id="switch-github-actions"
+            label="GitHub Actions"
+            :hint="helpText.githubActions"
+            :model-value="!!form.githubActions"
+            @update:model-value="form.githubActions = $event"
+          />
+          <SwitchRow
+            id="switch-docker-compose"
+            label="Docker Compose"
+            :hint="helpText.dockerCompose"
+            :model-value="!!form.dockerCompose"
+            @update:model-value="form.dockerCompose = $event"
+          />
+          <SwitchRow
+            id="switch-dependency-updates"
+            label="Dependency updates"
+            :hint="helpText.dependencyUpdater"
+            :model-value="!!form.dependencyUpdater"
+            @update:model-value="form.dependencyUpdater = $event ? 'RENOVATE' : undefined"
+          />
+          <div v-if="form.dependencyUpdater" class="pb-4">
+            <OptionGroup
+              label="Dependency updater"
+              variant="segmented"
+              :options="updaterOptions"
+              :model-value="form.dependencyUpdater"
+              @update:model-value="form.dependencyUpdater = $event as 'RENOVATE' | 'DEPENDABOT'"
+            />
+          </div>
+          <p v-if="errors.dependencyUpdater" role="alert" class="m-0 pb-3 text-xs text-red-600">
+            {{ errors.dependencyUpdater }}
+          </p>
+        </section>
+      </form>
+
+      <!-- Preview -->
+      <div class="flex-[1_1_560px] min-w-0 min-[1100px]:sticky min-[1100px]:top-20">
+        <FileTreePreview
+          :manifest="selectedTypeManifest"
+          :config="form"
+          :loading="metadataLoading && !metadata"
+        />
       </div>
+    </div>
+
+    <div class="sticky bottom-0 z-10">
+      <ActionPanel
+        form-id="configure-form"
+        :config="form"
+        :is-valid="isValid"
+        :is-generating="isGenerating"
+        :type-label="projectTypeDisplayName"
+      />
     </div>
   </div>
 </template>

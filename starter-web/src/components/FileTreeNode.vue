@@ -9,8 +9,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{ select: [node: TreeNode] }>()
 
-const icon = props.node.isDir ? '📁' : '📄'
-
 function handleSelect() {
   if (!props.node.isDir) {
     emit('select', props.node)
@@ -19,22 +17,32 @@ function handleSelect() {
 </script>
 
 <template>
-  <li role="treeitem" :aria-expanded="node.isDir ? true : undefined" :aria-selected="!node.isDir && selectedPath === node.path">
+  <li
+    role="treeitem"
+    :aria-expanded="node.isDir ? true : undefined"
+    :aria-selected="!node.isDir && selectedPath === node.path"
+  >
     <span
-      class="flex items-center gap-1 hover:text-primary cursor-pointer"
-      :class="[
-        node.isDir ? 'text-primary font-semibold' : 'text-neutral-900',
-        !node.isDir && selectedPath === node.path ? 'bg-primary/10 rounded' : ''
-      ]"
-      :style="{ paddingLeft: `${level * 1.25}rem` }"
-      :tabindex="node.isDir ? -1 : 0"
+      v-if="node.isDir"
+      class="block py-1 text-[#C5CCE0] whitespace-nowrap"
+      :style="{ paddingLeft: `${0.5 + level * 0.75}rem` }"
+      >{{ node.name }}/</span
+    >
+    <button
+      v-else
+      type="button"
+      class="block w-full min-w-max text-left py-1 pr-2 rounded-md whitespace-nowrap min-h-[32px] [@media(pointer:coarse)]:min-h-[40px]"
+      :class="
+        selectedPath === node.path ? 'bg-primary text-white' : 'text-[#E6EAF5] hover:bg-white/10'
+      "
+      :style="{ paddingLeft: `${0.5 + level * 0.75}rem` }"
+      :aria-current="selectedPath === node.path ? 'true' : undefined"
       @click="handleSelect"
       @keydown.enter.prevent="handleSelect"
     >
-      <span aria-hidden="true">{{ icon }}</span>
-      <span>{{ node.name }}</span>
-    </span>
-    <ul v-if="node.children?.length" role="group">
+      {{ node.name }}
+    </button>
+    <ul v-if="node.children?.length" role="group" class="list-none m-0 p-0">
       <FileTreeNode
         v-for="child in node.children"
         :key="child.path"

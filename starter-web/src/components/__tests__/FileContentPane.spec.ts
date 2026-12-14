@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
 import FileContentPane from '../FileContentPane.vue'
 import type { TreeNode } from '@/utils/fileTreeBuilder'
 
@@ -14,13 +14,17 @@ function makeNode(overrides: Partial<TreeNode> = {}): TreeNode {
 
 describe('FileContentPane', () => {
   it('renders file name as heading', () => {
-    const node = makeNode({ entry: { path: 'Application.java', templateId: 'x.jte', previewContent: 'class App {}' } })
+    const node = makeNode({
+      entry: { path: 'Application.java', templateId: 'x.jte', previewContent: 'class App {}' }
+    })
     const wrapper = mount(FileContentPane, { props: { node } })
     expect(wrapper.text()).toContain('Application.java')
   })
 
   it('renders previewContent in monospace block', () => {
-    const node = makeNode({ entry: { path: 'pom.xml', templateId: 'pom.xml.jte', previewContent: '<project/>' } })
+    const node = makeNode({
+      entry: { path: 'pom.xml', templateId: 'pom.xml.jte', previewContent: '<project/>' }
+    })
     const wrapper = mount(FileContentPane, { props: { node } })
     expect(wrapper.text()).toContain('<project/>')
   })
@@ -38,7 +42,9 @@ describe('FileContentPane', () => {
   })
 
   it('renders Copy button when content is present', () => {
-    const node = makeNode({ entry: { path: 'f.java', templateId: 'f.jte', previewContent: 'hello' } })
+    const node = makeNode({
+      entry: { path: 'f.java', templateId: 'f.jte', previewContent: 'hello' }
+    })
     const wrapper = mount(FileContentPane, { props: { node } })
     expect(wrapper.find('button').text()).toBe('Copy')
   })
@@ -56,8 +62,37 @@ describe('FileContentPane', () => {
   })
 
   it('has aria-label on section for screen readers', () => {
-    const node = makeNode({ entry: { path: 'f.java', templateId: 'f.jte', previewContent: 'code' } })
+    const node = makeNode({
+      entry: { path: 'f.java', templateId: 'f.jte', previewContent: 'code' }
+    })
     const wrapper = mount(FileContentPane, { props: { node } })
     expect(wrapper.find('section').attributes('aria-label')).toBe('File content preview')
+  })
+})
+
+describe('FileContentPane preview failure', () => {
+  it('keeps the template source and shows an alert when rendering fails', async () => {
+    const api = await import('@/generated/api')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(api, 'previewTemplate').mockRejectedValue(new Error('boom'))
+    const node = makeNode({
+      entry: { path: 'pom.xml', templateId: 'pom.jte', previewContent: '<project/>' }
+    })
+    const wrapper = mount(FileContentPane, {
+      props: {
+        node,
+        config: {
+          projectType: 'PROCESS_APPLICATION',
+          buildSystem: 'MAVEN',
+          groupId: 'a.b',
+          artifactId: 'x',
+          projectName: 'X',
+          javaVersion: 17
+        }
+      }
+    })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Showing the template source')
+    expect(wrapper.text()).toContain('<project/>')
   })
 })

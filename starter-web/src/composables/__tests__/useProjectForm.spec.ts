@@ -1,10 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 // Mock vue-router before importing the composable
 vi.mock('vue-router', () => ({
   useRouter: () => ({ replace: vi.fn() }),
-  useRoute: () => ({ path: '/configure', query: {} }),
+  useRoute: () => ({ path: '/configure', query: {} })
 }))
 
 import { useProjectForm } from '../useProjectForm'
@@ -83,7 +83,7 @@ describe('useProjectForm', () => {
 
   describe('conditional rendering flags (FR45, FR46)', () => {
     it('PROCESS_APPLICATION: deploymentTarget error absent, githubActions no error', () => {
-      const { form, errors, initFromQuery } = useProjectForm()
+      const { errors, initFromQuery } = useProjectForm()
       initFromQuery({ projectType: 'PROCESS_APPLICATION' })
       expect(errors.value.deploymentTarget).toBeUndefined()
     })

@@ -9,57 +9,64 @@ export interface DownloadStatus {
   error?: string
 }
 
+/** Two repositories can use the same example id, so status is keyed by `${sourceRepo}/${id}`. */
+export function downloadKey(example: Example): string {
+  return `${example.sourceRepo ?? ''}/${example.id}`
+}
+
 export function useExampleDownload() {
-  // Map example ID to download status
   const statusMap = ref<Map<string, DownloadStatus>>(new Map())
 
-  function getStatus(exampleId: string): DownloadStatus {
-    return statusMap.value.get(exampleId) ?? { state: 'idle' }
+  function getStatus(example: Example): DownloadStatus {
+    return statusMap.value.get(downloadKey(example)) ?? { state: 'idle' }
   }
 
-  function setStatus(exampleId: string, status: DownloadStatus) {
-    statusMap.value.set(exampleId, status)
+  function setStatus(example: Example, status: DownloadStatus) {
+    statusMap.value.set(downloadKey(example), status)
   }
 
   async function download(example: Example) {
-    const exampleId = example.id ?? ''
-    setStatus(exampleId, { state: 'downloading' })
+    setStatus(example, { state: 'downloading' })
 
     try {
-      const [owner = '', repo = ''] = (example.sourceRepo ?? '').split('/')
-      const blob = await downloadExample(owner, repo, exampleId)
+      const [owner, repo] = (example.sourceRepo ?? '').split('/')
+      if (!owner || !repo) {
+        throw new Error(`${example.title} has no source repository to download from`)
+      }
+      const blob = await downloadExample(owner, repo, example.id)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `${exampleId}.zip`
+      link.download = `${example.id}.zip`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
 
-      setStatus(exampleId, { state: 'success' })
+      setStatus(example, { state: 'success' })
 
       // Clear success message after 3 seconds
       setTimeout(() => {
-        setStatus(exampleId, { state: 'idle' })
+        setStatus(example, { state: 'idle' })
       }, 3000)
     } catch (error) {
-      setStatus(exampleId, {
+      console.error(`Download of ${downloadKey(example)} failed`, error)
+      setStatus(example, {
         state: 'error',
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: error instanceof Error ? error.message : 'Unknown error'
       })
     }
   }
 
-  function retry(exampleId: string) {
+  function retry(example: Example) {
     // Reset to idle to allow retry
-    setStatus(exampleId, { state: 'idle' })
+    setStatus(example, { state: 'idle' })
   }
 
   return {
     getStatus,
     setStatus,
     download,
-    retry,
+    retry
   }
 }

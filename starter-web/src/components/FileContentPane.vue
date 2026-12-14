@@ -8,7 +8,7 @@ import groovy from 'highlight.js/lib/languages/groovy'
 import kotlin from 'highlight.js/lib/languages/kotlin'
 import properties from 'highlight.js/lib/languages/properties'
 import plaintext from 'highlight.js/lib/languages/plaintext'
-import 'highlight.js/styles/github.css'
+import 'highlight.js/styles/github-dark.css'
 import type { TreeNode } from '@/utils/fileTreeBuilder'
 import type { ProjectConfig } from '@/generated/types'
 import { previewTemplate } from '@/generated/api'
@@ -32,7 +32,7 @@ const EXT_TO_LANG: Record<string, string> = {
   properties: 'properties',
   sql: 'plaintext',
   txt: 'plaintext',
-  md: 'plaintext',
+  md: 'plaintext'
 }
 
 const props = defineProps<{
@@ -44,6 +44,8 @@ const copied = ref(false)
 const copyError = ref(false)
 const renderedContent = ref<string | null>(null)
 const loading = ref(false)
+const previewError = ref<string | null>(null)
+const bpmnError = ref<string | null>(null)
 
 const fileName = computed(() => props.node?.name ?? '')
 const templateId = computed(() => props.node?.entry?.templateId ?? null)
@@ -51,7 +53,12 @@ const isBpmn = computed(() => fileName.value.endsWith('.bpmn'))
 
 // BPMN viewer
 const bpmnContainer = ref<HTMLElement | null>(null)
-let bpmnViewer: any = null
+interface BpmnViewerLike {
+  destroy(): void
+  importXML(xml: string): Promise<unknown>
+  get(name: 'canvas'): { zoom(mode: string): void }
+}
+let bpmnViewer: BpmnViewerLike | null = null
 
 async function destroyBpmnViewer() {
   if (bpmnViewer) {
@@ -68,10 +75,12 @@ async function renderBpmn(xml: string) {
     bpmnViewer = new BpmnViewer({ container: bpmnContainer.value })
   }
   try {
+    bpmnError.value = null
     await bpmnViewer.importXML(xml)
     bpmnViewer.get('canvas').zoom('fit-viewport')
-  } catch {
-    // fall back to source view if XML is invalid
+  } catch (err) {
+    console.warn('Could not render the BPMN diagram', err)
+    bpmnError.value = 'The diagram could not be rendered.'
   }
 }
 
@@ -86,6 +95,8 @@ watch(
       return
     }
     renderedContent.value = node.entry.previewContent ?? null
+    previewError.value = null
+    bpmnError.value = null
 
     // Destroy previous BPMN viewer (async, but happens before we render new BPMN)
     await destroyBpmnViewer()
@@ -98,6 +109,10 @@ watch(
         if (fetched !== null) {
           renderedContent.value = fetched
         }
+      } catch (err) {
+        console.error('Rendering the file preview failed', err)
+        previewError.value =
+          'Could not render this file with your values. Showing the template source.'
       } finally {
         loading.value = false
       }
@@ -125,39 +140,52 @@ async function copyContent() {
     await navigator.clipboard.writeText(renderedContent.value)
     copied.value = true
     copyError.value = false
-    setTimeout(() => { copied.value = false }, 1500)
+    setTimeout(() => {
+      copied.value = false
+    }, 1500)
   } catch {
     copyError.value = true
-    setTimeout(() => { copyError.value = false }, 2000)
+    setTimeout(() => {
+      copyError.value = false
+    }, 2000)
   }
 }
 </script>
 
 <template>
-  <section
-    v-if="node"
-    aria-label="File content preview"
-    class="flex flex-col min-w-0"
-  >
-    <div class="flex items-center justify-between mb-2 gap-2">
-      <h3 class="text-xs font-semibold text-neutral-500 uppercase tracking-wide truncate" :title="fileName">
+  <section v-if="node" aria-label="File content preview" class="flex flex-col min-w-0 flex-1">
+    <div class="flex items-center justify-between gap-2 px-4 py-2 border-b border-[#22305A]">
+      <h3 class="m-0 text-[13px] font-normal text-[#C5CCE0] font-mono truncate" :title="fileName">
         {{ fileName }}
       </h3>
       <button
         type="button"
         :disabled="!renderedContent"
-        class="text-xs px-2 py-0.5 border rounded shrink-0 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:cursor-not-allowed"
-        :class="copyError
-          ? 'border-red-300 text-red-500'
-          : 'border-neutral-200 text-neutral-500 hover:text-primary hover:border-primary'"
+        class="text-xs px-3 min-h-[40px] border rounded-lg shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+        :class="
+          copyError
+            ? 'border-red-300 text-red-300'
+            : 'border-[#3A4A7A] text-[#C5CCE0] hover:text-white hover:border-white'
+        "
         @click="copyContent"
       >
         {{ copyError ? 'Failed!' : copied ? 'Copied!' : 'Copy' }}
       </button>
     </div>
 
+    <p v-if="previewError" role="alert" class="m-0 px-4 py-2 text-xs text-amber-200 bg-white/5">
+      {{ previewError }}
+    </p>
+    <p v-if="bpmnError" role="alert" class="m-0 px-4 py-2 text-xs text-amber-200 bg-white/5">
+      {{ bpmnError }}
+    </p>
+
     <!-- Loading (only shown when no content available yet) -->
-    <div v-if="loading && !renderedContent" class="font-mono text-xs bg-neutral-50 rounded-s p-4 border border-neutral-200 text-neutral-400 italic">
+    <div
+      v-if="loading && !renderedContent"
+      class="p-4 font-mono text-xs text-[#B4BEDA] italic"
+      aria-busy="true"
+    >
       Loading…
     </div>
 
@@ -165,22 +193,17 @@ async function copyContent() {
     <div
       v-else-if="isBpmn"
       ref="bpmnContainer"
-      class="bg-white rounded-s border border-neutral-200 overflow-hidden"
-      style="height: 420px; width: 100%"
+      class="bg-white m-3 rounded-lg overflow-hidden"
+      style="height: 420px"
     />
 
     <!-- Syntax-highlighted source -->
     <pre
       v-else-if="highlightedContent"
-      class="text-xs bg-neutral-50 rounded-s p-4 border border-neutral-200 overflow-auto flex-1 m-0"
-    ><code class="hljs" v-html="highlightedContent" /></pre>
+      class="m-0 p-4 text-[13px] leading-[1.7] overflow-auto flex-1 max-h-[70vh] min-[1100px]:max-h-none font-mono"
+    ><code class="hljs !bg-transparent !p-0" v-html="highlightedContent" /></pre>
 
     <!-- No preview -->
-    <div
-      v-else
-      class="font-mono text-xs bg-neutral-50 rounded-s p-4 border border-neutral-200 text-neutral-500 italic"
-    >
-      No preview available
-    </div>
+    <div v-else class="p-4 font-mono text-xs text-[#B4BEDA] italic">No preview available</div>
   </section>
 </template>
