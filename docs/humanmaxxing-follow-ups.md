@@ -56,18 +56,6 @@ These are proposals from the agent onboarding, not filed issues. Do them in orde
 **Evidence:** tried once: ESLint 9.39.4 fails to start, "outdated version of the 'jiti' library" loading `eslint.config.ts`.
 **Needs first:** nothing.
 
-## Sync the static openapi.yaml copy
-
-**Change:** make `starter-server/src/main/resources/static/openapi.yaml` identical to `openapi.yaml` (or generate it at build time).
-**Evidence:** `cmp` reports the files differ at line 71.
-**Needs first:** nothing.
-
-## Rate limiter trusts a spoofable header
-
-**Change:** key the per-IP bucket on the proxy-appended `X-Forwarded-For` value or the remote address behind a trusted-proxy config.
-**Evidence:** `starter-server/src/main/java/org/operaton/dev/starter/server/config/RateLimitFilter.java:77-79` uses the first `X-Forwarded-For` value, which any client can set.
-**Needs first:** the proxy chain of the deployment (start.operaton.org).
-
 ## Decide whether the examples refresh endpoint needs authentication
 
 **Change:** keep it public (documented in `CLAUDE.md` Project Rules) or add auth.

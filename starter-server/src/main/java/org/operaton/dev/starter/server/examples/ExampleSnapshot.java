@@ -61,6 +61,35 @@ public record ExampleSnapshot(
         }
     }
 
+    /** A located example with the owner and repo of the source it came from. */
+    public record Match(String owner, String repo, Example example) {
+        public String sourceRepo() {
+            return owner + "/" + repo;
+        }
+    }
+
+    /**
+     * Exact lookup: a source matches when its token equals {@code owner/repo} or is
+     * {@code owner/repo@ref}; a mere prefix (e.g. {@code owner/repo-x}) never matches.
+     */
+    public java.util.Optional<Match> find(String owner, String repo, String exampleId) {
+        if (owner.indexOf('@') >= 0 || repo.indexOf('@') >= 0) {
+            return java.util.Optional.empty();
+        }
+        String r = owner + "/" + repo;
+        for (SourceState source : sources) {
+            if (!source.source().equals(r) && !source.source().startsWith(r + "@")) {
+                continue;
+            }
+            for (Example example : source.examples()) {
+                if (exampleId.equals(example.getId())) {
+                    return java.util.Optional.of(new Match(owner, repo, example));
+                }
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
     /**
      * Returns all examples from all sources in a single flat list.
      * Useful for the metadata response.

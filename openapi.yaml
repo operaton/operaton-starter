@@ -171,8 +171,165 @@ paths:
               schema:
                 $ref: "#/components/schemas/Metadata"
 
+  /api/v1/examples/counters:
+    get:
+      operationId: getExampleCounters
+      tags: [examples]
+      summary: Like and download counts for the gallery entries
+      description: |
+        Counts are kept in the public Abacus counter service and read by the server on a fixed
+        interval (default every 5 minutes); this endpoint returns the server's cached copy and
+        makes no outbound call. `available` is false when counting is switched off or no read
+        has succeeded yet; clients then show the counts as unavailable, never as 0.
+      responses:
+        "200":
+          description: Cached counts, keyed by `<owner>/<repo>/<exampleId>`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExampleCounters"
+
+  /api/v1/examples/{owner}/{repo}/{exampleId}/like:
+    post:
+      operationId: likeExample
+      tags: [examples]
+      summary: Record a like for a gallery entry
+      description: |
+        Adds one like. Likes are one-way: the counter service cannot lower a count without an
+        admin key, so there is no unlike. Repeated likes for the same entry from the same client
+        address are ignored while the server runs. The count is updated asynchronously.
+      parameters:
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/ExampleId"
+        - $ref: "#/components/parameters/StarterClient"
+      responses:
+        "202":
+          description: Like accepted (or ignored as a repeat)
+        "400":
+          description: Missing X-Starter-Client header
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such gallery entry
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "503":
+          description: Counting is switched off on this instance
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /api/v1/examples/{owner}/{repo}/{exampleId}/install:
+    post:
+      operationId: recordExampleInstall
+      tags: [examples]
+      summary: Record that an extension's install snippet was copied
+      description: |
+        Extensions (connectors, plugins, client SDKs) are installed from their coordinates, not
+        downloaded as a ZIP, so copying the install snippet counts as one download. Example
+        ZIP downloads are counted by the download endpoint itself.
+      parameters:
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/ExampleId"
+        - $ref: "#/components/parameters/StarterClient"
+      responses:
+        "202":
+          description: Install recorded
+        "400":
+          description: Missing X-Starter-Client header
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such gallery entry
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "503":
+          description: Counting is switched off on this instance
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
 components:
+  parameters:
+    StarterClient:
+      name: X-Starter-Client
+      in: header
+      required: true
+      description: |
+        Any non-blank value (the web UI sends `web`). Required on state-changing counter calls so
+        that a foreign website cannot make visitors' browsers inflate counts with a plain form
+        or image POST, which browsers send without a CORS preflight.
+      schema:
+        type: string
+        minLength: 1
+      example: web
+    Owner:
+      name: owner
+      in: path
+      required: true
+      schema:
+        type: string
+      example: operaton
+    Repo:
+      name: repo
+      in: path
+      required: true
+      schema:
+        type: string
+      example: operaton-examples
+    ExampleId:
+      name: exampleId
+      in: path
+      required: true
+      schema:
+        type: string
+      example: leave-request-spring-boot
   schemas:
+    ExampleCounters:
+      type: object
+      required:
+        - available
+        - counters
+      properties:
+        available:
+          type: boolean
+          description: False when counting is switched off or no read has succeeded yet
+        refreshedAt:
+          type: string
+          format: date-time
+          description: When the last successful read finished. Absent before the first one.
+        counters:
+          type: object
+          description: Counts per entry, keyed by `<owner>/<repo>/<exampleId>`
+          additionalProperties:
+            $ref: "#/components/schemas/ExampleCounter"
+    ExampleCounter:
+      type: object
+      required:
+        - likes
+        - downloads
+      properties:
+        likes:
+          type: integer
+          format: int64
+          example: 128
+        downloads:
+          type: integer
+          format: int64
+          description: ZIP downloads for examples; copied install snippets for extensions
+          example: 2140
     ProjectConfig:
       type: object
       required:

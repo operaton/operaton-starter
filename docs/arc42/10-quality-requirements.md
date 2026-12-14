@@ -22,7 +22,7 @@ Quality
 ├── Security
 │   ├── HTTPS enforced
 │   ├── No PII persistence
-│   └── Rate limiting (10 req/min/IP)
+│   └── Rate limiting (60 req/min/IP default)
 ├── Maintainability
 │   ├── Structured JSON logs
 │   ├── Env-var-only Docker configuration
@@ -57,7 +57,7 @@ Quality
 |----|------------|---------------|
 | NFR9 | HTTPS only | Reverse proxy enforces; HTTP redirects to HTTPS |
 | NFR10 | No user data persistence | Stateless; no DB; no session store |
-| NFR11 | Rate limiting | Bucket4j in-memory; 10 req/min/IP; 429 + `Retry-After` |
+| NFR11 | Rate limiting | Bucket4j in-memory; 60 req/min/IP by default; 429 + `Retry-After` |
 | NFR12 | No stack traces in responses | `GlobalExceptionHandler` strips all stack traces |
 
 ### Compatibility

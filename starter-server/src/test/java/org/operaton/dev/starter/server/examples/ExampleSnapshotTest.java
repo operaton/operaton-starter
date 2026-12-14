@@ -73,4 +73,26 @@ class ExampleSnapshotTest {
         assertTrue(allExamples.stream().anyMatch(e -> "ex2".equals(e.getId())));
         assertTrue(allExamples.stream().anyMatch(e -> "ex3".equals(e.getId())));
     }
+
+    @Test
+    void find_matches_exact_and_ref_sources_but_never_a_prefix() {
+        var ex = new Example().id("x");
+        var snapshot = ExampleSnapshot.of(List.of(
+                new ExampleSnapshot.SourceState("operaton/operaton-examples", "success", List.of(ex), "s", "t"),
+                new ExampleSnapshot.SourceState("kthoms/ext@main", "success", List.of(ex), "s", "t")));
+        Object[][] cases = {
+                {"operaton", "operaton-examples", "x", true},
+                {"operaton", "operaton-ex", "x", false},
+                {"operaton", "operaton-examples-more", "x", false},
+                {"operaton", "operaton-examples", "y", false},
+                {"kthoms", "ext", "x", true},
+                {"kthoms", "ex", "x", false},
+                {"kthoms", "ext@main", "x", false},
+        };
+        for (Object[] c : cases) {
+            var found = snapshot.find((String) c[0], (String) c[1], (String) c[2]);
+            assertEquals(c[3], found.isPresent(), String.join("/", (String) c[0], (String) c[1], (String) c[2]));
+            found.ifPresent(m -> assertEquals(c[0] + "/" + c[1], m.sourceRepo()));
+        }
+    }
 }

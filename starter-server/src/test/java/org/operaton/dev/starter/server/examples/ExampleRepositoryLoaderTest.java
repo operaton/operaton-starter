@@ -39,7 +39,7 @@ class ExampleRepositoryLoaderTest {
         var manifest = new ParsedManifest("operaton-starter/v1",
                 List.of(parsedEx("ex1", "examples/foo")), "owner/repo", "sha1");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of(located));
         when(parser.parse(any(), eq("owner/repo"), eq("sha1"))).thenReturn(manifest);
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
@@ -62,7 +62,7 @@ class ExampleRepositoryLoaderTest {
         var manifest = new ParsedManifest("operaton-starter/v1",
                 List.of(parsedEx("ex1", null)), "owner/repo", "sha1");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of(located));
         when(parser.parse(any(), eq("owner/repo"), eq("sha1"))).thenReturn(manifest);
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
@@ -87,7 +87,7 @@ class ExampleRepositoryLoaderTest {
         var manifest = new ParsedManifest("operaton-starter/v1",
                 List.of(parsedEx("ex1", "bar")), "owner/repo", "sha1");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of(located));
         when(parser.parse(any(), eq("owner/repo"), eq("sha1"))).thenReturn(manifest);
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
@@ -109,7 +109,7 @@ class ExampleRepositoryLoaderTest {
         var manifest = new ParsedManifest("operaton-starter/v1",
                 List.of(parsedEx("ex1", null)), "owner/repo", "sha1");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of(located));
         when(parser.parse(any(), eq("owner/repo"), eq("sha1"))).thenReturn(manifest);
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
@@ -133,7 +133,7 @@ class ExampleRepositoryLoaderTest {
         var manifest2 = new ParsedManifest("operaton-starter/v1",
                 List.of(parsedEx("ex2", null)), "owner/repo", "sha1");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of(located1, located2));
         when(parser.parse(same(located1.yamlBytes()), eq("owner/repo"), eq("sha1"))).thenReturn(manifest1);
         when(parser.parse(same(located2.yamlBytes()), eq("owner/repo"), eq("sha1"))).thenReturn(manifest2);
@@ -159,7 +159,7 @@ class ExampleRepositoryLoaderTest {
         var manifest2 = new ParsedManifest("operaton-starter/v1",
                 List.of(parsedEx("ex1", null)), "owner/repo", "sha1");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of(located1, located2));
         when(parser.parse(same(located1.yamlBytes()), eq("owner/repo"), eq("sha1"))).thenReturn(manifest1);
         when(parser.parse(same(located2.yamlBytes()), eq("owner/repo"), eq("sha1"))).thenReturn(manifest2);
@@ -178,7 +178,7 @@ class ExampleRepositoryLoaderTest {
     void loader_skips_on_fetch_failure() throws Exception {
         var sourceToken = "owner/repo";
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenThrow(new SourceUnavailable("timeout"));
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
 
@@ -192,7 +192,7 @@ class ExampleRepositoryLoaderTest {
     void loader_skips_source_when_no_descriptors_found() throws Exception {
         var sourceToken = "owner/repo";
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of());
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
 
@@ -211,7 +211,7 @@ class ExampleRepositoryLoaderTest {
         var goodManifest = new ParsedManifest("operaton-starter/v1",
                 List.of(parsedEx("ex1", null)), "owner/repo", "sha1");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of(located1, located2));
         when(parser.parse(same(located1.yamlBytes()), any(), any()))
                 .thenThrow(new ManifestRejected("malformed-yaml"));
@@ -231,7 +231,7 @@ class ExampleRepositoryLoaderTest {
     void loader_handles_multiple_sources_in_parallel() throws Exception {
         var sources = List.of("owner/repo1", "owner/repo2");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(sources, null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(sources, null, 50, null));
         when(fetcher.fetch(anyString())).thenReturn(List.of(
                 new LocatedFetchResult("yaml".getBytes(), "sha1", ".operaton-starter.yml")));
         when(parser.parse(any(), anyString(), anyString())).thenReturn(
@@ -247,7 +247,7 @@ class ExampleRepositoryLoaderTest {
     void loader_app_starts_even_if_all_sources_fail() throws Exception {
         var sources = List.of("owner/repo1", "owner/repo2");
 
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(sources, null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(sources, null, 50, null));
         when(fetcher.fetch(anyString())).thenThrow(new SourceUnavailable("timeout"));
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
 
@@ -260,7 +260,7 @@ class ExampleRepositoryLoaderTest {
 
     @Test
     void loader_handles_empty_source_list() throws Exception {
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(), null, 50, null));
 
         loader.onApplicationReady(mock(ApplicationReadyEvent.class));
 
@@ -279,7 +279,7 @@ class ExampleRepositoryLoaderTest {
         var located = new LocatedFetchResult("yaml".getBytes(), "sha1", descriptorPath);
         var manifest = new ParsedManifest("operaton-starter/v1", List.of(parsedEx("inline", "i", "connector")),
                 "owner/repo", "sha1", includes);
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(sourceToken), null, 50, null));
         when(fetcher.fetch(sourceToken)).thenReturn(List.of(located));
         when(parser.parse(any(), eq("owner/repo"), eq("sha1"))).thenReturn(manifest);
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));

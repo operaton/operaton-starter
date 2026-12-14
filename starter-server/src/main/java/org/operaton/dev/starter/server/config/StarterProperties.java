@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import jakarta.annotation.PostConstruct;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -24,6 +25,11 @@ import java.util.regex.Pattern;
  *   <li>{@code STARTER_EXAMPLES_CACHE_DIR} → {@code starter.examples.cache.dir}</li>
  *   <li>{@code STARTER_EXAMPLES_CACHE_MAXSIZEMB} → {@code starter.examples.cache.max-size-mb}</li>
  *   <li>{@code STARTER_EXAMPLES_MAXDOWNLOADSIZEMB} → {@code starter.examples.max-download-size-mb}</li>
+ *   <li>{@code STARTER_EXAMPLES_COUNTERS_ENABLED} → {@code starter.examples.counters.enabled}</li>
+ *   <li>{@code STARTER_EXAMPLES_COUNTERS_BASEURL} → {@code starter.examples.counters.base-url}</li>
+ *   <li>{@code STARTER_EXAMPLES_COUNTERS_NAMESPACE} → {@code starter.examples.counters.namespace}</li>
+ *   <li>{@code STARTER_EXAMPLES_COUNTERS_REFRESHINTERVAL} → {@code starter.examples.counters.refresh-interval}</li>
+ *   <li>{@code STARTER_EXAMPLES_COUNTERS_REQUESTSPER10SECONDS} → {@code starter.examples.counters.requests-per10seconds}</li>
  * </ul>
  */
 @ConfigurationProperties(prefix = "starter")
@@ -65,8 +71,46 @@ public record StarterProperties(
     public record Examples(
             @DefaultValue("operaton/operaton-examples") List<String> repositories,
             @DefaultValue Cache cache,
-            @DefaultValue("50") long maxDownloadSizeMb
+            @DefaultValue("50") long maxDownloadSizeMb,
+            @DefaultValue Counters counters
     ) {
+        /**
+         * Like/download counters kept in the public Abacus counter service.
+         *
+         * @param enabled switches counting on or off
+         * @param baseUrl Abacus base URL
+         * @param namespace Abacus namespace; must match {@code ^[a-z0-9]{3,64}$}
+         * @param refreshInterval delay between cache refreshes
+         * @param requestsPer10Seconds outbound request budget per 10 seconds for all Abacus calls
+         */
+        public record Counters(
+                @DefaultValue("true") boolean enabled,
+                @DefaultValue("https://abacus.jasoncameron.dev") String baseUrl,
+                @DefaultValue("operatonstarter") String namespace,
+                @DefaultValue("PT5M") Duration refreshInterval,
+                @DefaultValue("25") int requestsPer10Seconds
+        ) {
+            private static final Pattern NAMESPACE_REGEX = Pattern.compile("^[a-z0-9]{3,64}$");
+
+            public Counters {
+                if (namespace == null || !NAMESPACE_REGEX.matcher(namespace).matches()) {
+                    throw new IllegalArgumentException(
+                            "Invalid starter.examples.counters.namespace '" + namespace
+                                    + "': must match ^[a-z0-9]{3,64}$");
+                }
+                if (refreshInterval == null || refreshInterval.compareTo(Duration.ofSeconds(30)) < 0) {
+                    throw new IllegalArgumentException(
+                            "starter.examples.counters.refresh-interval must be >= PT30S, was " + refreshInterval);
+                }
+                if (requestsPer10Seconds < 2) {
+                    // split into a write bucket and a read bucket of at least 1 each
+                    throw new IllegalArgumentException(
+                            "starter.examples.counters.requests-per10seconds must be >= 2, was "
+                                    + requestsPer10Seconds);
+                }
+            }
+        }
+
         public record Cache(
                 Path dir,
                 @DefaultValue("512") long maxSizeMb

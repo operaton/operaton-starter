@@ -10,7 +10,7 @@ flowchart TD
     end
 
     subgraph operaton_infra["operaton.org infrastructure"]
-        LB["Reverse Proxy / Load Balancer\n(HTTPS termination, X-Forwarded-For)"]
+        LB["Reverse Proxy / Load Balancer\n(HTTPS termination, sets X-Forwarded-For)"]
         subgraph docker["Docker container"]
             APP["starter-server\n(Spring Boot JAR)\nJRE: eclipse-temurin:25"]
         end
@@ -129,7 +129,29 @@ docker run -d \
 
 Old-form names (`DEFAULT_GROUP_ID`, `MAVEN_REGISTRY`, `CORS_ALLOWED_ORIGINS`) are supported as fallbacks for backwards compatibility.
 
-**Key property:** The Docker image starts with zero external network calls. All configuration is via environment variables.
+**Key property:** All configuration is via environment variables. Generation itself makes no external network calls; the gallery counters call Abacus (see below) unless switched off.
+
+### Reverse proxy and client address
+
+The server does not parse `X-Forwarded-For` itself. `server.forward-headers-strategy=native` makes Tomcat's RemoteIpValve rewrite the remote address from `X-Forwarded-For`, and only when the direct peer is a private or loopback proxy. This client address is used for rate limiting and for like/install de-duplication. A reverse proxy with a public IP must be listed in `server.tomcat.remoteip.internal-proxies` (env `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES`); otherwise all clients share one rate-limit bucket.
+
+### Example counters configuration
+
+The gallery's like and download counters are stored in the public Abacus service (`https://abacus.jasoncameron.dev`, no API key, no host setup). Only `starter-server` calls it. Each entry has two Abacus counters in one namespace; the key is `dl` or `like` plus the first 24 hex characters of SHA-256 of `owner/repo/exampleId`. The server reads all counts every 5 minutes and serves the cached copy (`GET /api/v1/examples/counters`); `available` is true only after a successful read. Outbound calls are throttled to a total of 25 per 10 s (Abacus allows 30 per 10 s per IP), split into a write bucket (`max(1, total*2/5)` per 10 s) and a read bucket (the rest), so scheduled reads never wait on user actions. Scheduling is switched on in the server (`@EnableScheduling`) with a pool of 2 threads. Downloads are counted only for `GET` (not `HEAD`).
+
+`POST .../like` and `.../install` require the request header `X-Starter-Client` (400 without it) and are de-duplicated per client address while the server runs (hashes only). The client address is the one resolved by Tomcat's RemoteIpValve (see "Reverse proxy and client address" above).
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `STARTER_EXAMPLES_COUNTERS_ENABLED` | `true` | Switch counting on or off. Off: counter endpoints answer 503 and `available` is false |
+| `STARTER_EXAMPLES_COUNTERS_BASEURL` | `https://abacus.jasoncameron.dev` | Counter service base URL; must be https (http only for `localhost` / `127.0.0.1`) |
+| `STARTER_EXAMPLES_COUNTERS_NAMESPACE` | `operatonstarter` | Abacus namespace, 3-64 characters `a-z0-9` |
+| `STARTER_EXAMPLES_COUNTERS_REFRESHINTERVAL` | `PT5M` | How often the server re-reads all counts (ISO-8601 duration, minimum `PT30S`) |
+| `STARTER_EXAMPLES_COUNTERS_REQUESTSPER10SECONDS` | `25` | Total outbound call throttle per 10 s, at least 2 (split into a write and a read bucket) |
+
+A self-hosted instance that keeps the default namespace adds to and shows the same counts as start.operaton.org. Set `STARTER_EXAMPLES_COUNTERS_NAMESPACE` to keep separate counts, or set `STARTER_EXAMPLES_COUNTERS_ENABLED=false`.
+
+Known limits: anyone who knows the key names can raise counts; Abacus deletes a counter 6 months after its last access; there is no SLA (countapi.xyz, a similar service, shut down). Counter failures are logged and never block a download; the UI shows "–" instead of 0 when counts are unavailable.
 
 ## Local Development Environment
 

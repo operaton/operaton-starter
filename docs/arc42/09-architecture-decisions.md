@@ -144,9 +144,9 @@
 
 **Status:** Accepted
 
-**Context:** The service must enforce rate limiting (10 req/min/IP) to prevent abuse. Options: Redis-backed distributed rate limiting, in-memory per-instance.
+**Context:** The service must enforce rate limiting (60 req/min/IP by default) to prevent abuse. Options: Redis-backed distributed rate limiting, in-memory per-instance.
 
-**Decision:** Bucket4j in-memory rate limiting per IP per instance. IP extracted from `X-Forwarded-For` header (reverse proxy) with direct connection fallback.
+**Decision:** Bucket4j in-memory rate limiting per IP per instance. Client address is the remote address, rewritten by Tomcat's RemoteIpValve (`server.forward-headers-strategy=native`) from `X-Forwarded-For` only when the direct peer is a private/loopback proxy.
 
 **Consequences:**
 - No Redis dependency — preserves stateless constraint and operational simplicity
