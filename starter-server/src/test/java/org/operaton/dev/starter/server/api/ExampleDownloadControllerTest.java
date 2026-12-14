@@ -123,12 +123,12 @@ class ExampleDownloadControllerTest {
         when(mockRegistry.snapshot()).thenReturn(snap);
         Path tmpZip = Files.createTempFile("test", ".zip");
         when(mockZipCache.getOrBuild("o", "r", "abc123def456", "ex", "examples/ex")).thenReturn(tmpZip.toFile());
-        org.mockito.Mockito.doThrow(new IllegalStateException("boom")).when(mockCounters).recordDownload("o/r/ex");
+        org.mockito.Mockito.doThrow(new IllegalStateException("boom")).when(mockCounters).recordDownload("o/r/ex", "127.0.0.1");
 
         ResponseEntity<?> response = controller.downloadExample("o", "r", "ex", new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
 
         assertEquals(200, response.getStatusCode().value());
-        verify(mockCounters).recordDownload("o/r/ex");
+        verify(mockCounters).recordDownload("o/r/ex", "127.0.0.1");
         Files.delete(tmpZip);
     }
 
@@ -144,7 +144,7 @@ class ExampleDownloadControllerTest {
                 new org.springframework.mock.web.MockHttpServletRequest("HEAD", "/d"));
 
         assertEquals(200, response.getStatusCode().value());
-        verify(mockCounters, org.mockito.Mockito.never()).recordDownload(org.mockito.ArgumentMatchers.anyString());
+        verify(mockCounters, org.mockito.Mockito.never()).recordDownload(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
         Files.delete(tmpZip);
     }
 

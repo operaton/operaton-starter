@@ -133,13 +133,13 @@ Old-form names (`DEFAULT_GROUP_ID`, `MAVEN_REGISTRY`, `CORS_ALLOWED_ORIGINS`) ar
 
 ### Reverse proxy and client address
 
-The server does not parse `X-Forwarded-For` itself. `server.forward-headers-strategy=native` makes Tomcat's RemoteIpValve rewrite the remote address from `X-Forwarded-For`, and only when the direct peer is a private or loopback proxy. This client address is used for rate limiting and for like/install de-duplication. A reverse proxy with a public IP must be listed in `server.tomcat.remoteip.internal-proxies` (env `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES`); otherwise all clients share one rate-limit bucket.
+The server does not parse `X-Forwarded-For` itself. `server.forward-headers-strategy=native` makes Tomcat's RemoteIpValve rewrite the remote address from `X-Forwarded-For`, and only when the direct peer is a private or loopback proxy. This client address is used for rate limiting and for counter de-duplication; IPv6 addresses are grouped by their /64 prefix, because one subscriber usually owns a whole /64. A reverse proxy with a public IP must be listed in `server.tomcat.remoteip.internal-proxies` (env `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES`); otherwise all clients share one rate-limit bucket.
 
 ### Example counters configuration
 
 The gallery's like and download counters are stored in the public Abacus service (`https://abacus.jasoncameron.dev`, no API key, no host setup). Only `starter-server` calls it. Each entry has two Abacus counters in one namespace; the key is `dl` or `like` plus the first 24 hex characters of SHA-256 of `owner/repo/exampleId`. The server reads all counts every 5 minutes and serves the cached copy (`GET /api/v1/examples/counters`); `available` is true only after a successful read. Outbound calls are throttled to a total of 25 per 10 s (Abacus allows 30 per 10 s per IP), split into a write bucket (`max(1, total*2/5)` per 10 s) and a read bucket (the rest), so scheduled reads never wait on user actions. Scheduling is switched on in the server (`@EnableScheduling`) with a pool of 2 threads. Downloads are counted only for `GET` (not `HEAD`).
 
-`POST .../like` and `.../install` require the request header `X-Starter-Client` (400 without it) and are de-duplicated per client address while the server runs (hashes only). The client address is the one resolved by Tomcat's RemoteIpValve (see "Reverse proxy and client address" above).
+`POST .../like` and `.../install` require the request header `X-Starter-Client` (400 without it) and are de-duplicated per client address while the server runs (hashes only), and so are ZIP downloads. The client address is the one resolved by Tomcat's RemoteIpValve (see "Reverse proxy and client address" above).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
