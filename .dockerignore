@@ -1,0 +1,3 @@
+# The dev image (Dockerfile) only needs the server's fat JAR; keep the build context tiny.
+*
+!starter-server/target/starter-server-*.jar
