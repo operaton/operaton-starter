@@ -54,7 +54,7 @@ All technology choices have been validated as mutually compatible:
 **Likelihood:** Low
 **Impact:** Low
 
-**Description:** Bucket4j in-memory rate limiting is per-instance. A client hitting different replicas gets a higher effective rate limit than `10 req/min`.
+**Description:** Bucket4j in-memory rate limiting is per-instance. A client hitting different replicas gets a higher effective rate limit than the per-instance limit (default 60 req/min).
 
 **Mitigation:**
 - This is a known, accepted trade-off (ADR-10). The service is free and open-source — the rate limit is a courtesy limit, not a security boundary.
@@ -151,5 +151,5 @@ All technology choices have been validated as mutually compatible:
 | openapi-generator Spring Boot 4 | `<useSpringBoot3>true</useSpringBoot3>` in `starter-server` POM |
 | Dev environment for frontend devs | `docker-compose.dev.yml` includes backend service (Story 3.1) |
 | IDE deep-link ZIP mechanism | Deep-links pass the API generate URL to the IDE; IDE fetches ZIP directly |
-| IP rate limiting behind reverse proxy | `X-Forwarded-For` extraction with direct IP fallback |
+| IP rate limiting behind reverse proxy | Tomcat RemoteIpValve (`forward-headers-strategy=native`) trusts `X-Forwarded-For` only from private/loopback proxies; public-IP proxies must be listed in `server.tomcat.remoteip.internal-proxies` |
 | `starter-cli` module placement | 5th Maven module with `frontend-maven-plugin` (consistent with "5 modules" count) |

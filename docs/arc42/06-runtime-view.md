@@ -43,8 +43,8 @@ Client → POST /api/v1/generate
 ```
 
 **Key runtime properties:**
-- Rate limit: 10 requests/minute per IP
-- IP extracted from `X-Forwarded-For` header (behind reverse proxy); falls back to direct connection IP
+- Rate limit: 60 requests/minute per IP by default (`RATE_LIMIT_REQUESTS_PER_MINUTE`)
+- Client address: the server does not parse `X-Forwarded-For` itself. It uses the request's remote address, which Tomcat's RemoteIpValve (`server.forward-headers-strategy=native`) rewrites from `X-Forwarded-For` only when the direct peer is a private or loopback proxy. A reverse proxy with a public IP must be listed in `server.tomcat.remoteip.internal-proxies` (env `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES`), otherwise all clients share one rate-limit bucket
 - In-memory: best-effort on horizontal scale; no Redis; no sticky sessions required
 - `Retry-After` header value = seconds until next token available in bucket
 
@@ -115,7 +115,7 @@ Content-Disposition: attachment; filename="my-project.zip"
   "type": "https://start.operaton.org/errors/rate-limit-exceeded",
   "title": "Rate Limit Exceeded",
   "status": 429,
-  "detail": "10 requests per minute exceeded. Retry after 42 seconds.",
+  "detail": "Rate limit exceeded. Please retry after 60 seconds.",
   "instance": "/api/v1/generate"
 }
 ```

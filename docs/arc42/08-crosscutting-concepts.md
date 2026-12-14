@@ -68,7 +68,7 @@
   "type": "https://start.operaton.org/errors/rate-limit-exceeded",
   "title": "Rate Limit Exceeded",
   "status": 429,
-  "detail": "10 requests per minute exceeded. Retry after 42 seconds.",
+  "detail": "Rate limit exceeded. Please retry after 60 seconds.",
   "instance": "/api/v1/generate"
 }
 ```
@@ -148,9 +148,10 @@ Required for every new config field. Prevents silent breakage of shareable links
 | Concept | Implementation |
 |---------|---------------|
 | HTTPS | Enforced at reverse proxy; HTTP redirects to HTTPS |
-| Rate limiting | Bucket4j in-memory; 10 req/min/IP; `X-Forwarded-For` extraction |
+| Rate limiting | Bucket4j in-memory; 60 req/min/IP by default (`RATE_LIMIT_REQUESTS_PER_MINUTE`); client address = remote address as rewritten by Tomcat's RemoteIpValve (`server.forward-headers-strategy=native`), which trusts `X-Forwarded-For` only from private/loopback proxies; a public-IP proxy must be listed in `server.tomcat.remoteip.internal-proxies` |
 | No PII | Only transient IP data for rate limit window; never logged; never persisted |
 | CORS | Configured for `start.operaton.org` + `localhost`; self-hosted adds via `CORS_ALLOWED_ORIGINS` |
+| Example counters | Likes and install-snippet copies are deduplicated per client address while the server runs, storing only SHA-256 hashes of address + entry, never raw IPs; `POST .../like` and `.../install` require the `X-Starter-Client` request header (400 without it), so a third-party site cannot make visitors' browsers add counts without a CORS preflight; counter keys are guessable, so counts can be inflated by anyone who knows the key names |
 | No authentication | Stateless by design; no user profiles, no sessions |
 | No stack traces in responses | `GlobalExceptionHandler` strips stack traces from all error responses |
 

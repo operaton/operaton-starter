@@ -45,7 +45,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String clientIp = resolveClientIp(request);
+        String clientIp = ClientAddress.resolve(request);
         Bucket bucket = buckets.computeIfAbsent(clientIp, this::createBucket);
 
         if (bucket.tryConsume(1)) {
@@ -71,13 +71,5 @@ public class RateLimitFilter extends OncePerRequestFilter {
                         .refillGreedy(requestsPerMinute, Duration.ofSeconds(windowSeconds))
                         .build())
                 .build();
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }

@@ -111,7 +111,7 @@ Manual setup. Published as `operaton-starter` npm package. Dual-mode: pipe to st
 ## Data Architecture
 
 - **No database** — all request state is ephemeral; cleared after each response
-- **Rate limiting** — Bucket4j in-memory, 10 req/min/IP, best-effort (no Redis, no sticky sessions)
+- **Rate limiting** — Bucket4j in-memory, 60 req/min/IP by default, best-effort (no Redis, no sticky sessions)
 - **No caching layer** — JTE precompiled templates make generation fast enough (≤1s); no cache invalidation complexity
 - **No authentication** — stateless; no user profiles, no sessions
 

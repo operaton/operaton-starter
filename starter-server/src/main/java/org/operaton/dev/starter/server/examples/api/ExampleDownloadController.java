@@ -5,9 +5,12 @@ import org.operaton.dev.starter.server.examples.ExampleSnapshot;
 import org.operaton.dev.starter.server.examples.ExampleZipCache;
 import org.operaton.dev.starter.server.examples.PathSafetyException;
 import org.operaton.dev.starter.server.examples.SizeLimitExceededException;
+import org.operaton.dev.starter.server.examples.counters.CounterKeys;
+import org.operaton.dev.starter.server.examples.counters.ExampleCounterService;
 import org.operaton.dev.starter.server.model.Example;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -53,13 +56,16 @@ public class ExampleDownloadController {
 
     private final ExampleRegistry exampleRegistry;
     private final ExampleZipCache exampleZipCache;
+    private final ExampleCounterService counterService;
 
     public ExampleDownloadController(
             ExampleRegistry exampleRegistry,
-            ExampleZipCache exampleZipCache
+            ExampleZipCache exampleZipCache,
+            ExampleCounterService counterService
     ) {
         this.exampleRegistry = exampleRegistry;
         this.exampleZipCache = exampleZipCache;
+        this.counterService = counterService;
     }
 
     /**
@@ -76,11 +82,13 @@ public class ExampleDownloadController {
     public ResponseEntity<?> downloadExample(
             @PathVariable String owner,
             @PathVariable String repo,
-            @PathVariable String exampleId
+            @PathVariable String exampleId,
+            HttpServletRequest request
     ) {
         // Step 1: Resolve example from registry (no GitHub call)
         ExampleSnapshot snapshot = exampleRegistry.snapshot();
-        Example example = findExample(snapshot, owner, repo, exampleId);
+        ExampleSnapshot.Match match = snapshot.find(owner, repo, exampleId).orElse(null);
+        Example example = match == null ? null : match.example();
 
         if (example == null) {
             log.debug("Example not found: {}/{}/{}", owner, repo, exampleId);
@@ -108,15 +116,20 @@ public class ExampleDownloadController {
         // Step 2: Get or build the ZIP via cache
         try {
             File zipFile = exampleZipCache.getOrBuild(
-                    owner,
-                    repo,
+                    match.owner(),
+                    match.repo(),
                     sha,
                     exampleId,
                     example.getPath()
             );
 
             // Step 3: Stream the response
-            return buildDownloadResponse(zipFile, sha, exampleId);
+            ResponseEntity<?> response = buildDownloadResponse(zipFile, sha, exampleId);
+            // HEAD is routed to this GET mapping by Spring; only real GETs count as downloads.
+            if ("GET".equals(request.getMethod())) {
+                recordDownload(match);
+            }
+            return response;
         } catch (SizeLimitExceededException e) {
             log.warn("Size limit exceeded for {}/{}/{}: {} MB",
                     owner, repo, exampleId, e.getActualSizeMb(), e);
@@ -145,36 +158,13 @@ public class ExampleDownloadController {
         }
     }
 
-    /**
-     * Finds an example in the snapshot by owner/repo/exampleId.
-     *
-     * @param snapshot the example snapshot
-     * @param owner GitHub owner
-     * @param repo GitHub repository name
-     * @param exampleId example identifier
-     * @return the Example, or null if not found
-     */
-    private Example findExample(
-            ExampleSnapshot snapshot,
-            String owner,
-            String repo,
-            String exampleId
-    ) {
-        String sourceRepo = owner + "/" + repo;
-
-        for (ExampleSnapshot.SourceState source : snapshot.sources()) {
-            if (!source.source().startsWith(sourceRepo)) {
-                continue;
-            }
-
-            for (Example example : source.examples()) {
-                if (exampleId.equals(example.getId())) {
-                    return example;
-                }
-            }
+    private void recordDownload(ExampleSnapshot.Match match) {
+        String entry = CounterKeys.entryKey(match.owner(), match.repo(), match.example().getId());
+        try {
+            counterService.recordDownload(entry);
+        } catch (RuntimeException e) {
+            log.warn("Could not record download of {}: {}", entry, e.getMessage(), e);
         }
-
-        return null;
     }
 
     /**

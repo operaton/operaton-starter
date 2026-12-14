@@ -33,7 +33,7 @@ class ExampleRepositoryLoaderIncludeTest {
         fetcher = mock(GitHubManifestFetcher.class);
         registry = mock(ExampleRegistry.class);
         var properties = mock(StarterProperties.class);
-        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(SOURCE), null, 50));
+        when(properties.examples()).thenReturn(new StarterProperties.Examples(List.of(SOURCE), null, 50, null));
         when(registry.snapshot()).thenReturn(ExampleSnapshot.of(List.of()));
         loader = new ExampleRepositoryLoader(fetcher, new ExampleManifestParser(), registry, properties);
     }

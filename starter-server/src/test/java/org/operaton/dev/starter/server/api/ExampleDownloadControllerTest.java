@@ -31,12 +31,14 @@ class ExampleDownloadControllerTest {
     private ExampleDownloadController controller;
     private ExampleRegistry mockRegistry;
     private ExampleZipCache mockZipCache;
+    private org.operaton.dev.starter.server.examples.counters.ExampleCounterService mockCounters;
 
     @BeforeEach
     void setUp() {
         mockRegistry = mock(ExampleRegistry.class);
         mockZipCache = mock(ExampleZipCache.class);
-        controller = new ExampleDownloadController(mockRegistry, mockZipCache);
+        mockCounters = mock(org.operaton.dev.starter.server.examples.counters.ExampleCounterService.class);
+        controller = new ExampleDownloadController(mockRegistry, mockZipCache, mockCounters);
 
         // Default: empty snapshot
         ExampleSnapshot emptySnapshot = createEmptySnapshot();
@@ -46,7 +48,7 @@ class ExampleDownloadControllerTest {
     @Test
     void downloadExample_returns_404_for_unknown_example() {
         // Act
-        ResponseEntity<?> response = controller.downloadExample("unknown-owner", "unknown-repo", "unknown-example");
+        ResponseEntity<?> response = controller.downloadExample("unknown-owner", "unknown-repo", "unknown-example", new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
 
         // Assert
         assertEquals(404, response.getStatusCode().value());
@@ -69,7 +71,7 @@ class ExampleDownloadControllerTest {
         when(mockRegistry.snapshot()).thenReturn(snapshot);
 
         // Act
-        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId);
+        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId, new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
 
         // Assert
         assertEquals(404, response.getStatusCode().value());
@@ -101,7 +103,7 @@ class ExampleDownloadControllerTest {
                 .thenReturn(tmpZip.toFile());
 
         // Act
-        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId);
+        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId, new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
 
         // Assert
         assertEquals(200, response.getStatusCode().value());
@@ -112,6 +114,50 @@ class ExampleDownloadControllerTest {
 
         // Cleanup
         Files.delete(tmpZip);
+    }
+
+    @Test
+    void downloadExample_still_returns_zip_when_counter_service_throws() throws Exception {
+        Example example = createMockExample("ex", "abc123def456", "examples/ex");
+        ExampleSnapshot snap = createSnapshotWithExample("o", "r", example);
+        when(mockRegistry.snapshot()).thenReturn(snap);
+        Path tmpZip = Files.createTempFile("test", ".zip");
+        when(mockZipCache.getOrBuild("o", "r", "abc123def456", "ex", "examples/ex")).thenReturn(tmpZip.toFile());
+        org.mockito.Mockito.doThrow(new IllegalStateException("boom")).when(mockCounters).recordDownload("o/r/ex");
+
+        ResponseEntity<?> response = controller.downloadExample("o", "r", "ex", new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
+
+        assertEquals(200, response.getStatusCode().value());
+        verify(mockCounters).recordDownload("o/r/ex");
+        Files.delete(tmpZip);
+    }
+
+    @Test
+    void downloadExample_head_request_is_not_counted() throws Exception {
+        Example example = createMockExample("ex", "abc123def456", "examples/ex");
+        ExampleSnapshot snap = createSnapshotWithExample("o", "r", example);
+        when(mockRegistry.snapshot()).thenReturn(snap);
+        Path tmpZip = Files.createTempFile("test", ".zip");
+        when(mockZipCache.getOrBuild("o", "r", "abc123def456", "ex", "examples/ex")).thenReturn(tmpZip.toFile());
+
+        ResponseEntity<?> response = controller.downloadExample("o", "r", "ex",
+                new org.springframework.mock.web.MockHttpServletRequest("HEAD", "/d"));
+
+        assertEquals(200, response.getStatusCode().value());
+        verify(mockCounters, org.mockito.Mockito.never()).recordDownload(org.mockito.ArgumentMatchers.anyString());
+        Files.delete(tmpZip);
+    }
+
+    @Test
+    void downloadExample_repo_prefix_does_not_match_longer_repo_name() {
+        Example example = createMockExample("ex", "abc123def456", "examples/ex");
+        ExampleSnapshot snap = createSnapshotWithExample("operaton", "operaton-examples", example);
+        when(mockRegistry.snapshot()).thenReturn(snap);
+
+        ResponseEntity<?> response = controller.downloadExample("operaton", "operaton-ex", "ex",
+                new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
+
+        assertEquals(404, response.getStatusCode().value());
     }
 
     @Test
@@ -131,7 +177,7 @@ class ExampleDownloadControllerTest {
                 .thenThrow(new SizeLimitExceededException("Size exceeded", 50L, 100L, exampleId));
 
         // Act
-        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId);
+        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId, new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
 
         // Assert
         assertEquals(413, response.getStatusCode().value());
@@ -154,7 +200,7 @@ class ExampleDownloadControllerTest {
                 .thenThrow(new PathSafetyException("Invalid path", ".."));
 
         // Act
-        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId);
+        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId, new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
 
         // Assert
         assertEquals(502, response.getStatusCode().value());
@@ -177,7 +223,7 @@ class ExampleDownloadControllerTest {
                 .thenThrow(new java.io.IOException("GitHub unreachable"));
 
         // Act
-        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId);
+        ResponseEntity<?> response = controller.downloadExample(owner, repo, exampleId, new org.springframework.mock.web.MockHttpServletRequest("GET", "/d"));
 
         // Assert
         assertEquals(502, response.getStatusCode().value());
