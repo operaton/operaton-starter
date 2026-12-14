@@ -6,26 +6,26 @@ describe('ExamplesEmptyState', () => {
   it('shows "no examples available" message when no active filters', () => {
     const wrapper = mount(ExamplesEmptyState, {
       props: {
-        hasActiveFilters: false,
-      },
+        hasActiveFilters: false
+      }
     })
-    expect(wrapper.text()).toContain('No examples are available right now')
+    expect(wrapper.text()).toContain('The catalog is empty right now')
   })
 
   it('shows "no examples match" message when active filters exist', () => {
     const wrapper = mount(ExamplesEmptyState, {
       props: {
-        hasActiveFilters: true,
-      },
+        hasActiveFilters: true
+      }
     })
-    expect(wrapper.text()).toContain('No examples match these filters')
+    expect(wrapper.text()).toContain('Nothing matches these filters')
   })
 
   it('shows "View format docs" button when no active filters', () => {
     const wrapper = mount(ExamplesEmptyState, {
       props: {
-        hasActiveFilters: false,
-      },
+        hasActiveFilters: false
+      }
     })
     expect(wrapper.find('.docs-button').exists()).toBe(true)
     expect(wrapper.find('.clear-button').exists()).toBe(false)
@@ -34,8 +34,8 @@ describe('ExamplesEmptyState', () => {
   it('shows "Clear filters" button when active filters exist', () => {
     const wrapper = mount(ExamplesEmptyState, {
       props: {
-        hasActiveFilters: true,
-      },
+        hasActiveFilters: true
+      }
     })
     expect(wrapper.find('.clear-button').exists()).toBe(true)
     expect(wrapper.find('.docs-button').exists()).toBe(false)
@@ -44,8 +44,8 @@ describe('ExamplesEmptyState', () => {
   it('emits clear-filters event when clear button clicked', async () => {
     const wrapper = mount(ExamplesEmptyState, {
       props: {
-        hasActiveFilters: true,
-      },
+        hasActiveFilters: true
+      }
     })
     await wrapper.find('.clear-button').trigger('click')
     expect(wrapper.emitted('clear-filters')).toBeTruthy()
@@ -54,8 +54,8 @@ describe('ExamplesEmptyState', () => {
   it('docs button links to format docs', () => {
     const wrapper = mount(ExamplesEmptyState, {
       props: {
-        hasActiveFilters: false,
-      },
+        hasActiveFilters: false
+      }
     })
     const link = wrapper.find('.docs-button')
     expect(link.attributes('href')).toContain('examples-repository-format.md')

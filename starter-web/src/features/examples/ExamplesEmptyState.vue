@@ -12,11 +12,9 @@ defineEmits<{
 <template>
   <div class="empty-state">
     <p v-if="!hasActiveFilters" class="empty-state-text">
-      No examples are available right now. Check back soon for community-contributed examples.
+      The catalog is empty right now. Repositories are added with the examples repository format.
     </p>
-    <p v-else class="empty-state-text">
-      No examples match these filters.
-    </p>
+    <p v-else class="empty-state-text">Nothing matches these filters.</p>
 
     <button
       v-if="hasActiveFilters"
@@ -28,7 +26,7 @@ defineEmits<{
     </button>
     <a
       v-else
-      href="docs/examples-repository-format.md"
+      href="https://github.com/operaton/operaton-starter/blob/main/docs/examples-repository-format.md"
       class="docs-button"
     >
       View format docs →

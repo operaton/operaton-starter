@@ -1,4 +1,11 @@
-export type TagCategory = 'BPMN_CONCEPT' | 'TECHNOLOGY' | 'PLATFORM' | 'STANDARD' | 'RUNTIME' | 'BUILD_SYSTEM' | 'COMPLEXITY'
+export type TagCategory =
+  | 'BPMN_CONCEPT'
+  | 'TECHNOLOGY'
+  | 'PLATFORM'
+  | 'STANDARD'
+  | 'RUNTIME'
+  | 'BUILD_SYSTEM'
+  | 'COMPLEXITY'
 
 export interface Tag {
   label: string
@@ -14,7 +21,7 @@ export interface ProjectConfig {
   version?: string
   javaVersion?: 17 | 21 | 25
   deploymentTarget?: 'TOMCAT' | 'STANDALONE_ENGINE'
-  dependencyUpdater?: 'DEPENDABOT' | 'RENOVATE'
+  dependencyUpdater?: 'NONE' | 'DEPENDABOT' | 'RENOVATE'
   dockerCompose?: boolean
   githubActions?: boolean
 }
@@ -42,15 +49,15 @@ export interface Example {
   path: string
   shortDescription: string
   longDescription?: string
-  buildSystem?: string
-  runtime?: string
+  buildSystem?: 'maven' | 'gradle'
+  runtime?: 'spring-boot' | 'quarkus' | 'plain-java' | 'other'
   operatonVersion?: string
-  javaVersion?: number
-  complexity?: string
+  javaVersion?: string
+  complexity?: 'beginner' | 'intermediate' | 'advanced'
   tags?: Tag[]
   integrations?: string[]
   bpmnConcepts?: string[]
-  requires?: string[]
+  requires?: string
   authors?: Author[]
   license?: string
   documentationUrl?: string
@@ -60,8 +67,17 @@ export interface Example {
   sourceRepo?: string
   sourceRepoSha?: string
   sourceRepoUrl?: string
-  owner?: string
-  repo?: string
+}
+
+export interface ExampleCounter {
+  likes: number
+  downloads: number
+}
+
+export interface ExampleCounters {
+  available: boolean
+  refreshedAt?: string
+  counters: Record<string, ExampleCounter>
 }
 
 export interface Metadata {
