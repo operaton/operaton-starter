@@ -17,6 +17,19 @@ class ClientAddressTest {
         assertEquals("203.0.113.7", ClientAddress.resolve(request));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} -> {1}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "203.0.113.7, 203.0.113.7",
+            "2001:db8:1:2:aaaa:bbbb:cccc:dddd, 2001:db8:1:2::/64",
+            "2001:db8:1:2:1111:2222:3333:4444, 2001:db8:1:2::/64",
+            "2001:db8::1, 2001:db8:0:0::/64",
+            "::1, 0:0:0:0::/64",
+            "::ffff:192.0.2.10, 192.0.2.10"
+    })
+    void ipv6_addresses_are_grouped_by_their_64_prefix(String raw, String expected) {
+        assertEquals(expected, ClientAddress.normalize(raw));
+    }
+
     @Test
     void request_budget_below_two_is_rejected() {
         assertThrows(IllegalArgumentException.class, () ->

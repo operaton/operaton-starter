@@ -43,7 +43,16 @@ public class ExampleCounterService {
     private final AbacusClient abacus;
     private final boolean enabled;
     private final ConcurrentHashMap<String, Counts> cache = new ConcurrentHashMap<>();
-    private final Set<String> likeHashes = ConcurrentHashMap.newKeySet();
+    // Least-recently-used set of hashed (action, client address, entry) triples: when full, the oldest
+    // entry is evicted instead of clearing everything, so a flood of new addresses cannot reset the
+    // de-duplication for everyone at once.
+    private final Set<String> likeHashes = java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(new LinkedHashMap<String, Boolean>(1024, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > MAX_LIKE_HASHES;
+                }
+            }));
     private final ThreadPoolExecutor executor;
     private volatile Instant refreshedAt;
 
@@ -145,11 +154,16 @@ public class ExampleCounterService {
         refreshedAt = Instant.now();
     }
 
-    public void recordDownload(String entryKey) {
+    /** Counts a ZIP download once per client address and entry while the server runs. */
+    public void recordDownload(String entryKey, String clientAddress) {
         if (!enabled) {
             return;
         }
-        submit(entryKey, CounterKeys.downloadKey(entryKey), false, null);
+        String hash = CounterKeys.sha256Hex("download|" + clientAddress + "|" + entryKey);
+        if (!reserve(hash)) {
+            return;
+        }
+        submit(entryKey, CounterKeys.downloadKey(entryKey), false, hash);
     }
 
     public void recordInstall(String entryKey, String clientAddress) {
@@ -175,11 +189,7 @@ public class ExampleCounterService {
     }
 
     /** Adds the hash to the de-dup set; false when it was already present. Never stores raw addresses. */
-    private boolean reserve(String hash) {
-        if (likeHashes.size() >= MAX_LIKE_HASHES) {
-            likeHashes.clear();
-            log.info("Counter de-duplication set reached {} entries and was cleared", MAX_LIKE_HASHES);
-        }
+    boolean reserve(String hash) {
         return likeHashes.add(hash);
     }
 

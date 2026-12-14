@@ -33,7 +33,7 @@ Users can browse, filter, and download examples directly from the gallery, jumps
 Each gallery entry shows a like count and a download count.
 
 - **Downloads** are counted when the example ZIP is downloaded. For extensions (connector, plugin, client-sdk), copying the install snippet counts as a download.
-- **Likes** are one-way: there is no unlike. The browser remembers your likes in `localStorage`, and the server ignores repeat likes (and repeat install-snippet copies) from the same client address while it runs (it keeps only SHA-256 hashes of address and entry, never raw IPs).
+- **Likes** are one-way: there is no unlike. The browser remembers your likes in `localStorage`, and the server counts each like, install-snippet copy and ZIP download once per client address and entry while it runs (IPv6 addresses are grouped by their /64; it keeps only SHA-256 hashes of address and entry, never raw IPs, and forgets the oldest of at most 100,000 when full).
 - The counts live in the free public counter service [Abacus](https://abacus.jasoncameron.dev) (no API key, no host setup). Only the server calls it. The server reads all counts every 5 minutes and serves the cached copy at `GET /api/v1/examples/counters`; `POST /api/v1/examples/{owner}/{repo}/{exampleId}/like` and `.../install` record a like or an install-snippet copy (202; 400 without the `X-Starter-Client` request header; 404 for an unknown entry; 503 when counting is off).
 - Counter failures are logged and never block a download. When counts are unavailable the UI shows "–" instead of 0.
 

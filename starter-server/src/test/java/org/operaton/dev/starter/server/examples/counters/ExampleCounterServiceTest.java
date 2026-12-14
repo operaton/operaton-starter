@@ -106,7 +106,7 @@ class ExampleCounterServiceTest {
         server.stubFor(get("/hit/operatonstarter/" + CounterKeys.downloadKey(ENTRY)).willReturn(okJson("{\"value\":10}")));
         ExampleCounterService s = service(true);
         s.refresh();
-        s.recordDownload(ENTRY);
+        s.recordDownload(ENTRY, "1.2.3.4");
         awaitHits(1);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (s.snapshot().getCounters().get(ENTRY).getDownloads() != 10L && System.nanoTime() < deadline) {
@@ -116,10 +116,36 @@ class ExampleCounterServiceTest {
     }
 
     @Test
+    void repeated_download_from_the_same_address_is_counted_once() throws Exception {
+        stubReads(3, 9);
+        server.stubFor(get("/hit/operatonstarter/" + CounterKeys.downloadKey(ENTRY)).willReturn(okJson("{\"value\":10}")));
+        ExampleCounterService s = service(true);
+        s.refresh();
+        s.recordDownload(ENTRY, "1.2.3.4");
+        s.recordDownload(ENTRY, "1.2.3.4");
+        s.recordDownload(ENTRY, "5.6.7.8");
+        awaitHits(2);
+        Thread.sleep(200);
+        assertEquals(2, server.findAll(getRequestedFor(urlPathMatching("/hit/.*"))).size());
+    }
+
+    @Test
+    void dedup_set_evicts_the_oldest_entry_instead_of_clearing_everything() {
+        ExampleCounterService s = service(false);
+        for (int i = 0; i <= ExampleCounterService.MAX_LIKE_HASHES; i++) {
+            assertTrue(s.reserve("h" + i));
+        }
+        // the very first one was evicted, so it can be reserved again ...
+        assertTrue(s.reserve("h0"));
+        // ... while a recent one is still remembered
+        assertFalse(s.reserve("h" + ExampleCounterService.MAX_LIKE_HASHES));
+    }
+
+    @Test
     void disabled_makes_no_http_calls() throws Exception {
         ExampleCounterService s = service(false);
         s.refresh();
-        s.recordDownload(ENTRY);
+        s.recordDownload(ENTRY, "1.2.3.4");
         s.recordLike(ENTRY, "1.2.3.4");
         s.recordInstall(ENTRY, "1.2.3.4");
         Thread.sleep(200);

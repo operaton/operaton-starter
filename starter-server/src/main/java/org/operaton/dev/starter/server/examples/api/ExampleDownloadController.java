@@ -1,5 +1,6 @@
 package org.operaton.dev.starter.server.examples.api;
 
+import org.operaton.dev.starter.server.config.ClientAddress;
 import org.operaton.dev.starter.server.examples.ExampleRegistry;
 import org.operaton.dev.starter.server.examples.ExampleSnapshot;
 import org.operaton.dev.starter.server.examples.ExampleZipCache;
@@ -127,7 +128,7 @@ public class ExampleDownloadController {
             ResponseEntity<?> response = buildDownloadResponse(zipFile, sha, exampleId);
             // HEAD is routed to this GET mapping by Spring; only real GETs count as downloads.
             if ("GET".equals(request.getMethod())) {
-                recordDownload(match);
+                recordDownload(match, ClientAddress.resolve(request));
             }
             return response;
         } catch (SizeLimitExceededException e) {
@@ -158,10 +159,10 @@ public class ExampleDownloadController {
         }
     }
 
-    private void recordDownload(ExampleSnapshot.Match match) {
+    private void recordDownload(ExampleSnapshot.Match match, String clientAddress) {
         String entry = CounterKeys.entryKey(match.owner(), match.repo(), match.example().getId());
         try {
-            counterService.recordDownload(entry);
+            counterService.recordDownload(entry, clientAddress);
         } catch (RuntimeException e) {
             log.warn("Could not record download of {}: {}", entry, e.getMessage(), e);
         }
