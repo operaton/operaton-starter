@@ -338,7 +338,7 @@ describe('ConfigureView markup contract', () => {
     expect(wrapper.find('code').text()).toBe('com.acme.foobarbaz')
     await wrapper.find('#artifactId').setValue('1bad')
     expect(wrapper.find('code').exists()).toBe(false)
-    expect(wrapper.find('#artifactId-error').text()).toContain('letters, numbers, and hyphens')
+    expect(wrapper.find('#artifactId-error').text()).toContain("letters, digits and '-'")
     expect(wrapper.find('#artifactId').attributes('aria-describedby')).toBe('artifactId-error')
     wrapper.unmount()
   })

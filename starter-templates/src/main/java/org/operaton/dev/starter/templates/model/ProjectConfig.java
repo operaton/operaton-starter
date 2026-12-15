@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Immutable value object holding all project generation parameters.
@@ -14,6 +16,14 @@ import java.util.Optional;
  * parallel representation.
  *
  * <p>Constructed via {@link ProjectConfig.Builder}.
+ *
+ * <p>The identity fields ({@code groupId}, {@code artifactId}, {@code version},
+ * {@code projectName}) are rendered verbatim into generated build files
+ * (pom.xml, settings.gradle(.kts), build.gradle(.kts)) and into ZIP entry
+ * names. The compact constructor is the single chokepoint that restricts
+ * them to a safe character set for every channel (web UI, REST GET/POST,
+ * CLI, archetype), so no value can break out of an XML element, a Groovy or
+ * Kotlin string literal, or the project root.
  */
 public record ProjectConfig(
         String groupId,
@@ -35,17 +45,78 @@ public record ProjectConfig(
 
     public static final String DEFAULT_PROJECT_VERSION = "1.0.0-SNAPSHOT";
 
+    /** Allowed groupId: dot-separated Java identifiers (no '-', no empty segments). */
+    public static final Pattern GROUP_ID_PATTERN =
+            Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)*$");
+    /** Allowed artifactId: letters, digits and hyphens, starting with a letter. */
+    public static final Pattern ARTIFACT_ID_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9\\-]*$");
+    /** Allowed version: letters, digits, '_', '.', '-', starting with a letter or digit. */
+    public static final Pattern VERSION_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_.\\-]*$");
+    /**
+     * Allowed projectName: letters, digits, space, '_', '.', '-', starting with a letter or digit
+     * and not ending in '.' or space.
+     */
+    public static final Pattern PROJECT_NAME_PATTERN =
+            Pattern.compile("^[A-Za-z0-9]([A-Za-z0-9 _.\\-]*[A-Za-z0-9_\\-])?$");
+
+    /** Java reserved keywords, boolean/null literals and '_' (JLS 3.9): illegal as package segments. */
+    public static final Set<String> JAVA_RESERVED_WORDS = Set.of(
+            "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
+            "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float",
+            "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native",
+            "new", "package", "private", "protected", "public", "return", "short", "static", "strictfp",
+            "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void",
+            "volatile", "while", "true", "false", "null", "_");
+
+    public static final int GROUP_ID_MAX_LENGTH = 100;
+    public static final int ARTIFACT_ID_MAX_LENGTH = 100;
+    public static final int VERSION_MAX_LENGTH = 64;
+    public static final int PROJECT_NAME_MAX_LENGTH = 100;
+
     /** Default Java version used when not specified by the user. */
     public static final int DEFAULT_JAVA_VERSION = 17;
 
     /** Maximum number of extra dependencies; matches {@code maxItems} in {@code openapi.yaml}. */
     public static final int MAX_DEPENDENCIES = 30;
 
+    /**
+     * Validates the user-supplied identity fields and the extra dependencies. Every construction
+     * path (builder, {@link #withGeneratorDefaults}, direct construction) passes here.
+     *
+     * @throws IllegalStateException    if a field is null or blank
+     * @throws IllegalArgumentException if a field is too long or contains a disallowed character
+     */
     public ProjectConfig {
-        // the one chokepoint for the dependency rules: the builder, withGeneratorDefaults and any
-        // direct construction all pass through here
+        requireMatching("groupId", groupId, GROUP_ID_PATTERN, GROUP_ID_MAX_LENGTH);
+        requireMatching("artifactId", artifactId, ARTIFACT_ID_PATTERN, ARTIFACT_ID_MAX_LENGTH);
+        requireMatching("version", version, VERSION_PATTERN, VERSION_MAX_LENGTH);
+        requireMatching("projectName", projectName, PROJECT_NAME_PATTERN, PROJECT_NAME_MAX_LENGTH);
         dependencies = List.copyOf(Builder.normalizeDependencies(
                 dependencies == null ? List.of() : dependencies, projectType));
+        for (var segment : groupId.split("\\.")) {
+            requireNotReserved("groupId", segment);
+        }
+        requireNotReserved("artifactId", artifactId.replace("-", ""));
+    }
+
+    private static void requireNotReserved(String field, String segment) {
+        if (JAVA_RESERVED_WORDS.contains(segment)) {
+            throw new IllegalArgumentException(field + " segment '" + segment
+                    + "' is a Java reserved word and cannot be part of the generated package name");
+        }
+    }
+
+    private static void requireMatching(String field, String value, Pattern pattern, int maxLength) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(field + " is required");
+        }
+        if (value.length() > maxLength) {
+            throw new IllegalArgumentException(field + " must be at most " + maxLength
+                    + " characters, but was " + value.length() + ": '" + value.substring(0, maxLength) + "...'");
+        }
+        if (!pattern.matcher(value).matches()) {
+            throw new IllegalArgumentException(field + " '" + value + "' does not match " + pattern.pattern());
+        }
     }
 
     /**

@@ -78,6 +78,43 @@ async function main(): Promise<void> {
   }>()
 
   // Validate enum values
+  // Same rules as the server (openapi.yaml): these values are rendered verbatim into build files.
+  const GROUP_ID_RE = /^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$/
+  const ARTIFACT_ID_RE = /^[a-zA-Z][a-zA-Z0-9-]*$/
+  const PROJECT_NAME_RE = /^[A-Za-z0-9]([A-Za-z0-9 _.-]*[A-Za-z0-9_-])?$/
+  const MAX_LENGTH = 100
+  if (opts.groupId.length > MAX_LENGTH || !GROUP_ID_RE.test(opts.groupId)) {
+    fatal(
+      `--groupId must be dot-separated Java identifiers (letters, digits, '_'), at most ${MAX_LENGTH} characters`
+    )
+  }
+  // Java reserved keywords and literals (JLS 3.9) cannot be package segments.
+  const JAVA_RESERVED = new Set(
+    (
+      'abstract assert boolean break byte case catch char class const continue default do double else enum ' +
+      'extends final finally float for goto if implements import instanceof int interface long native new ' +
+      'package private protected public return short static strictfp super switch synchronized this throw ' +
+      'throws transient try void volatile while true false null _'
+    ).split(' ')
+  )
+  const reservedSegment = opts.groupId.split('.').find((segment) => JAVA_RESERVED.has(segment))
+  if (reservedSegment !== undefined) {
+    fatal(`--groupId must not contain the Java keyword '${reservedSegment}' as a segment`)
+  }
+  if (JAVA_RESERVED.has(opts.artifactId.replace(/-/g, ''))) {
+    fatal('--artifactId must not be a Java keyword (it becomes part of the Java package)')
+  }
+  if (opts.artifactId.length > MAX_LENGTH || !ARTIFACT_ID_RE.test(opts.artifactId)) {
+    fatal(
+      `--artifactId may contain letters, digits and '-', must start with a letter, at most ${MAX_LENGTH} characters`
+    )
+  }
+  if (opts.projectName.length > MAX_LENGTH || !PROJECT_NAME_RE.test(opts.projectName)) {
+    fatal(
+      `--projectName may contain letters, digits, spaces, '.', '_' and '-', must start and end with a letter or digit, at most ${MAX_LENGTH} characters`
+    )
+  }
+
   const validProjectTypes = ['PROCESS_APPLICATION', 'PROCESS_ARCHIVE', 'DMN_PROJECT']
   const validBuildSystems = ['MAVEN', 'GRADLE_GROOVY', 'GRADLE_KOTLIN']
   const validDeploymentTargets = ['TOMCAT', 'STANDALONE_ENGINE']

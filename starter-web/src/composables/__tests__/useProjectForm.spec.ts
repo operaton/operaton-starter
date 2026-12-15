@@ -334,4 +334,141 @@ describe('useProjectForm', () => {
       )
     })
   })
+
+  describe('input validation (mirrors server rules)', () => {
+    const bad = ['x</groupId>', "a'b", 'a"b', '${x}', '../x', 'a'.repeat(101)]
+
+    it('accepts the default values', () => {
+      const { errors, isValid } = useProjectForm()
+      expect(errors.value).toEqual({})
+      expect(isValid.value).toBe(true)
+    })
+
+    it('accepts valid values at the length limits', () => {
+      const { form, errors } = useProjectForm()
+      form.groupId = 'a'.repeat(100)
+      form.artifactId = 'a'.repeat(100)
+      form.projectName = 'A'.repeat(100)
+      form.version = '1'.repeat(64)
+      expect(errors.value).toEqual({})
+    })
+
+    it('accepts typical values', () => {
+      const { form, errors } = useProjectForm()
+      form.groupId = 'org.operaton.dev_x'
+      form.artifactId = 'my-app-2'
+      form.projectName = 'My App_v1.2 - demo'
+      form.version = '2.0.0-RC.1_x'
+      expect(errors.value).toEqual({})
+    })
+
+    it.each(bad)('rejects %s in groupId, artifactId, projectName and version', (v) => {
+      const { form, errors } = useProjectForm()
+      form.groupId = v
+      form.artifactId = v
+      form.projectName = v
+      form.version = v
+      if (v.length > 100) {
+        // 101 'a's: letters only, so only the length rule can reject groupId/artifactId/projectName
+        expect(errors.value.groupId).toMatch(/at most 100/)
+        expect(errors.value.artifactId).toMatch(/at most 100/)
+        expect(errors.value.projectName).toMatch(/at most 100/)
+        expect(errors.value.version).toMatch(/at most 64/)
+      } else {
+        expect(errors.value.groupId).toBeTruthy()
+        expect(errors.value.artifactId).toBeTruthy()
+        expect(errors.value.projectName).toBeTruthy()
+        expect(errors.value.version).toBeTruthy()
+      }
+    })
+
+    it('rejects a version of 65 characters and a leading separator', () => {
+      const { form, errors } = useProjectForm()
+      form.version = '1'.repeat(65)
+      expect(errors.value.version).toMatch(/at most 64/)
+      form.version = '-1.0'
+      expect(errors.value.version).toBeTruthy()
+      form.projectName = ' leading'
+      expect(errors.value.projectName).toBeTruthy()
+    })
+
+    it.each(['com.my-co', 'a..b', 'com.', '.com', '1com.x'])(
+      'rejects groupId %s, which makes no valid Java package',
+      (g) => {
+        const { form, errors } = useProjectForm()
+        form.groupId = g
+        expect(errors.value.groupId).toBeTruthy()
+      }
+    )
+
+    it.each(['com.class', 'org.true.x', 'int'])(
+      'rejects groupId %s with a Java keyword segment',
+      (g) => {
+        const { form, errors } = useProjectForm()
+        form.groupId = g
+        expect(errors.value.groupId).toContain('Java keyword')
+      }
+    )
+
+    it.each(['class', 'int', 'cl-ass'])(
+      'rejects artifactId %s that becomes a Java keyword',
+      (a) => {
+        const { form, errors } = useProjectForm()
+        form.artifactId = a
+        expect(errors.value.artifactId).toContain('Java keyword')
+      }
+    )
+
+    it.each(['My Process.', 'My Process '])(
+      'rejects projectName %j ending in . or a space',
+      (n) => {
+        const { form, errors } = useProjectForm()
+        form.projectName = n
+        expect(errors.value.projectName).toBeTruthy()
+      }
+    )
+
+    it('accepts _x.y and org.acme_co.x as groupId', () => {
+      const { form, errors } = useProjectForm()
+      form.groupId = '_x.y'
+      expect(errors.value.groupId).toBeUndefined()
+      form.groupId = 'org.acme_co.x'
+      expect(errors.value.groupId).toBeUndefined()
+    })
+
+    it('shows the projectName message from the spec', () => {
+      const { form, errors } = useProjectForm()
+      form.projectName = "a'b"
+      expect(errors.value.projectName).toContain("letters, digits, spaces, '.', '_' and '-'")
+    })
+
+    it('a shared link with invalid values loads them, flags the errors and stays invalid', () => {
+      const { form, errors, isValid, initFromQuery } = useProjectForm()
+      initFromQuery({
+        groupId: 'x</groupId>',
+        artifactId: '../x',
+        projectName: '${x}',
+        version: 'a"b'
+      })
+      expect(form.groupId).toBe('x</groupId>')
+      expect(errors.value.groupId).toBeTruthy()
+      expect(errors.value.artifactId).toBeTruthy()
+      expect(errors.value.projectName).toBeTruthy()
+      expect(errors.value.version).toBeTruthy()
+      expect(isValid.value).toBe(false)
+    })
+
+    it('a shared link with valid values round-trips groupId, artifactId, projectName and version', () => {
+      const { form, errors, initFromQuery } = useProjectForm()
+      initFromQuery({
+        groupId: 'com.acme',
+        artifactId: 'acme-app',
+        projectName: 'Acme App',
+        version: '3.1.0'
+      })
+      expect(form.version).toBe('3.1.0')
+      expect(form.projectName).toBe('Acme App')
+      expect(errors.value).toEqual({})
+    })
+  })
 })

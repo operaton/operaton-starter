@@ -1,5 +1,6 @@
 package org.operaton.dev.starter.server.config;
 
+import org.operaton.dev.starter.templates.model.ProjectConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -39,12 +40,15 @@ public record StarterProperties(
         @DefaultValue Examples examples
 ) {
     private static final Logger log = LoggerFactory.getLogger(StarterProperties.class);
+    /** Registry URLs are rendered verbatim into pom.xml and Gradle files: no quotes, '$', '&', '<' or whitespace. */
+    static final Pattern MAVEN_REGISTRY_REGEX = Pattern.compile("^https?://[A-Za-z0-9._~:/@%+\\-]+$");
     private static final Pattern SOURCE_TOKEN_REGEX = Pattern.compile(
             "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(@[A-Za-z0-9._/-]+)?$"
     );
 
     @PostConstruct
     public void validate() {
+        validateDefaults(defaults);
         if (examples != null && examples.repositories != null) {
             examples.repositories.removeIf(token -> {
                 if (!SOURCE_TOKEN_REGEX.matcher(token).matches()) {
@@ -55,6 +59,43 @@ public record StarterProperties(
                 }
                 return false;
             });
+        }
+    }
+
+    /**
+     * The defaults are rendered into generated build files like request values, so an invalid one
+     * fails startup instead of pre-filling a value every request would reject (or worse, inject).
+     */
+    static void validateDefaults(Defaults defaults) {
+        if (defaults == null) {
+            return;
+        }
+        String groupId = defaults.groupId();
+        if (groupId == null
+                || groupId.length() > ProjectConfig.GROUP_ID_MAX_LENGTH
+                || !ProjectConfig.GROUP_ID_PATTERN.matcher(groupId).matches()) {
+            throw new IllegalStateException("starter.defaults.group-id '" + groupId + "' must match "
+                    + ProjectConfig.GROUP_ID_PATTERN.pattern() + " (at most "
+                    + ProjectConfig.GROUP_ID_MAX_LENGTH + " characters)");
+        }
+        for (String segment : groupId.split("\\.")) {
+            if (ProjectConfig.JAVA_RESERVED_WORDS.contains(segment)) {
+                throw new IllegalStateException("starter.defaults.group-id '" + groupId
+                        + "' contains the Java reserved word '" + segment + "'");
+            }
+        }
+        String operatonVersion = defaults.operatonVersion();
+        if (operatonVersion != null && !operatonVersion.isEmpty()
+                && (operatonVersion.length() > ProjectConfig.VERSION_MAX_LENGTH
+                    || !ProjectConfig.VERSION_PATTERN.matcher(operatonVersion).matches())) {
+            throw new IllegalStateException("starter.defaults.operaton-version '" + operatonVersion
+                    + "' must match " + ProjectConfig.VERSION_PATTERN.pattern());
+        }
+        String mavenRegistry = defaults.mavenRegistry();
+        if (mavenRegistry != null && !mavenRegistry.isEmpty()
+                && !MAVEN_REGISTRY_REGEX.matcher(mavenRegistry).matches()) {
+            throw new IllegalStateException("starter.defaults.maven-registry '" + mavenRegistry
+                    + "' must be an http(s) URL matching " + MAVEN_REGISTRY_REGEX.pattern());
         }
     }
 
