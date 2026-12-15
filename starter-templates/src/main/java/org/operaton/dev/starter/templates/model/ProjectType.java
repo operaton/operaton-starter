@@ -28,6 +28,7 @@ public enum ProjectType {
     private static final String OPERATON_BOM = "org.operaton.bpm:operaton-bom";
     private static final String OPERATON_STARTER = "org.operaton.bpm.springboot:operaton-bpm-spring-boot-starter";
     private static final String SPRING_BOOT_STARTER_WEB = "org.springframework.boot:spring-boot-starter-web";
+    private static final String SPRING_BOOT_STARTER_ACTUATOR = "org.springframework.boot:spring-boot-starter-actuator";
     private static final String SPRING_BOOT_STARTER_TEST = "org.springframework.boot:spring-boot-starter-test";
     private static final String H2 = "com.h2database:h2";
     private static final String OPERATON_JUNIT5 = "org.operaton.bpm:operaton-bpm-junit5";
@@ -51,6 +52,7 @@ public enum ProjectType {
                     "org.operaton.bpm.springboot:operaton-bpm-spring-boot-starter-webapp",
                     OPERATON_STARTER,
                     SPRING_BOOT_STARTER_WEB,
+                    SPRING_BOOT_STARTER_ACTUATOR,
                     H2,
                     SPRING_BOOT_STARTER_TEST,
                     OPERATON_JUNIT5);
@@ -63,6 +65,7 @@ public enum ProjectType {
                     OPERATON_BOM,
                     OPERATON_STARTER,
                     SPRING_BOOT_STARTER_WEB,
+                    SPRING_BOOT_STARTER_ACTUATOR,
                     H2,
                     SPRING_BOOT_STARTER_TEST,
                     OPERATON_JUNIT5);
