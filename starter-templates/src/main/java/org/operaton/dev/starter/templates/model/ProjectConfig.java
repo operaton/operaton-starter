@@ -1,5 +1,9 @@
 package org.operaton.dev.starter.templates.model;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -25,13 +29,24 @@ public record ProjectConfig(
         boolean githubActions,
         String operatonVersionOverride,
         String mavenRegistryUrl,
-        int serverPort
+        int serverPort,
+        List<MavenDependency> dependencies
 ) {
 
     public static final String DEFAULT_PROJECT_VERSION = "1.0.0-SNAPSHOT";
 
     /** Default Java version used when not specified by the user. */
     public static final int DEFAULT_JAVA_VERSION = 17;
+
+    /** Maximum number of extra dependencies; matches {@code maxItems} in {@code openapi.yaml}. */
+    public static final int MAX_DEPENDENCIES = 30;
+
+    public ProjectConfig {
+        // the one chokepoint for the dependency rules: the builder, withGeneratorDefaults and any
+        // direct construction all pass through here
+        dependencies = List.copyOf(Builder.normalizeDependencies(
+                dependencies == null ? List.of() : dependencies, projectType));
+    }
 
     /**
      * Derives the Java package from groupId and artifactId.
@@ -85,7 +100,8 @@ public record ProjectConfig(
                 githubActions,
                 normalizeBlank(operatonVersionOverride),
                 normalizeBlank(mavenRegistryUrl),
-                serverPort
+                serverPort,
+                dependencies
         );
     }
 
@@ -109,6 +125,7 @@ public record ProjectConfig(
         private String operatonVersionOverride = "";
         private String mavenRegistryUrl = "";
         private int serverPort = 8080;
+        private List<MavenDependency> dependencies = List.of();
 
         private Builder() {}
 
@@ -143,6 +160,12 @@ public record ProjectConfig(
             return this;
         }
 
+        /** Extra dependencies, rendered in this order; {@code null} means none. */
+        public Builder dependencies(List<MavenDependency> dependencies) {
+            this.dependencies = dependencies == null ? List.of() : dependencies;
+            return this;
+        }
+
         public ProjectConfig build() {
             if (groupId == null || groupId.isBlank()) {
                 throw new IllegalStateException("groupId is required");
@@ -164,8 +187,44 @@ public record ProjectConfig(
                     dockerCompose, githubActions,
                     normalizeBlank(operatonVersionOverride),
                     normalizeBlank(mavenRegistryUrl),
-                    serverPort
+                    serverPort,
+                    dependencies
             );
+        }
+
+        /**
+         * Rejects more than {@link #MAX_DEPENDENCIES} entries (duplicates included), drops exact
+         * duplicates (first occurrence wins), rejects the same groupId:artifactId with two versions
+         * and rejects a groupId:artifactId the generated build file already declares
+         * ({@link ProjectType#reservedDependencyCoordinates()}).
+         */
+        private static List<MavenDependency> normalizeDependencies(List<MavenDependency> requested,
+                                                                   ProjectType projectType) {
+            // counted before de-duplication, like maxItems in openapi.yaml
+            if (requested.size() > MAX_DEPENDENCIES) {
+                throw new IllegalStateException("at most " + MAX_DEPENDENCIES
+                        + " dependencies are allowed, got " + requested.size());
+            }
+            Map<String, MavenDependency> byCoordinates = new LinkedHashMap<>();
+            for (MavenDependency dependency : requested) {
+                if (dependency == null) {
+                    throw new IllegalStateException("dependencies must not contain null");
+                }
+                if (projectType == null) {
+                    throw new IllegalStateException("projectType is required when dependencies are given");
+                }
+                if (projectType.reservedDependencyCoordinates().contains(dependency.coordinates())) {
+                    throw new IllegalStateException("dependency " + dependency.coordinates()
+                            + " is already part of the generated project");
+                }
+                MavenDependency existing = byCoordinates.putIfAbsent(dependency.coordinates(), dependency);
+                if (existing != null && !existing.version().equals(dependency.version())) {
+                    throw new IllegalStateException("dependency " + dependency.coordinates()
+                            + " requested with two versions: " + existing.version()
+                            + " and " + dependency.version());
+                }
+            }
+            return new ArrayList<>(byCoordinates.values());
         }
     }
 

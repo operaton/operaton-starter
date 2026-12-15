@@ -1,5 +1,7 @@
 package org.operaton.dev.starter.server.api;
 
+import java.util.List;
+
 import jakarta.validation.Valid;
 import org.operaton.dev.starter.server.model.ProjectConfig;
 import org.operaton.dev.starter.server.config.StarterProperties;
@@ -12,8 +14,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * REST controller for {@code POST /api/v1/generate}.
- * Implements the OpenAPI-generated {@code DefaultApi} interface.
+ * REST controller for {@code POST} and {@code GET /api/v1/generate}.
+ * POST validates its body with the OpenAPI-generated model's bean-validation annotations;
+ * the GET handler binds plain request parameters, so those annotations do not apply to it;
+ * only the checks in the domain {@code ProjectConfig} (required fields, dependencies) do.
  * All mapping logic is delegated to {@link ProjectConfigMapper}.
  */
 @RestController
@@ -52,7 +56,8 @@ public class GenerateController {
             @RequestParam(defaultValue = "RENOVATE") String dependencyUpdater,
             @RequestParam(defaultValue = "false") boolean dockerCompose,
             @RequestParam(defaultValue = "true") boolean githubActions,
-            @RequestParam(defaultValue = "1.0.0-SNAPSHOT") String version
+            @RequestParam(defaultValue = "1.0.0-SNAPSHOT") String version,
+            @RequestParam(required = false) List<String> dependencies
     ) {
         var dto = new ProjectConfig(
                 ProjectConfig.ProjectTypeEnum.fromValue(projectType),
@@ -69,7 +74,10 @@ public class GenerateController {
         dto.setDockerCompose(dockerCompose);
         dto.setGithubActions(githubActions);
         dto.setVersion(version);
- 
+        if (dependencies != null) {
+            dto.setDependencies(dependencies);
+        }
+
         return generateProjectResponse(toEffectiveConfig(dto));
     }
 

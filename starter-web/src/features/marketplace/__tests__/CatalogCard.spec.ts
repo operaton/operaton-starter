@@ -31,7 +31,7 @@ const available: ExampleCounters = {
 
 async function mountCard(
   example: Example,
-  opts: { counters?: ExampleCounters; downloadStatus?: DownloadStatus } = {}
+  opts: { counters?: ExampleCounters; downloadStatus?: DownloadStatus; showDetails?: boolean } = {}
 ) {
   vi.resetModules()
   vi.doMock('@/generated/api', () => ({ getExampleCounters, likeExample, recordExampleInstall }))
@@ -42,7 +42,11 @@ async function mountCard(
     routes: [{ path: '/:p(.*)*', component: { template: '<div/>' } }]
   })
   const w = mount(Card, {
-    props: { example, ...(opts.downloadStatus ? { downloadStatus: opts.downloadStatus } : {}) },
+    props: {
+      example,
+      ...(opts.downloadStatus ? { downloadStatus: opts.downloadStatus } : {}),
+      ...(opts.showDetails !== undefined ? { showDetails: opts.showDetails } : {})
+    },
     global: { plugins: [router] }
   })
   await flushPromises()
@@ -209,9 +213,18 @@ describe('CatalogCard content', () => {
     expect(w.find('[data-testid="concept-chip"]').exists()).toBe(false)
   })
 
-  it('shows initials, author and updated date', async () => {
+  it('hides the author and updated line by default', async () => {
     const w = await mountCard(
-      ex({ authors: [{ name: 'Karsten Thoms' }, { name: 'Other' }], lastUpdated: '2026-06-10' })
+      ex({ authors: [{ name: 'Karsten Thoms' }], lastUpdated: '2026-06-10' })
+    )
+    expect(w.find('[data-testid="author-line"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Karsten Thoms')
+  })
+
+  it('shows initials, author and updated date with showDetails', async () => {
+    const w = await mountCard(
+      ex({ authors: [{ name: 'Karsten Thoms' }, { name: 'Other' }], lastUpdated: '2026-06-10' }),
+      { showDetails: true }
     )
     const line = w.get('[data-testid="author-line"]')
     expect(line.text()).toBe('KTKarsten Thoms · updated 10 Jun 2026')
@@ -219,14 +232,16 @@ describe('CatalogCard content', () => {
   })
 
   it('omits absent author parts instead of inventing them', async () => {
-    const onlyAuthor = await mountCard(ex({ authors: [{ name: 'operaton-extensions' }] }))
+    const onlyAuthor = await mountCard(ex({ authors: [{ name: 'operaton-extensions' }] }), {
+      showDetails: true
+    })
     expect(onlyAuthor.get('[data-testid="author-line"]').text()).toContain('operaton-extensions')
     expect(onlyAuthor.get('[data-testid="author-line"]').text()).not.toContain('updated')
-    const onlyDate = await mountCard(ex({ lastUpdated: '2026-12-02' }))
+    const onlyDate = await mountCard(ex({ lastUpdated: '2026-12-02' }), { showDetails: true })
     const t = onlyDate.get('[data-testid="author-line"]')
     expect(t.text()).toBe('updated 2 Dec 2026')
     expect(t.find('[aria-hidden="true"]').exists()).toBe(false)
-    const none = await mountCard(ex())
+    const none = await mountCard(ex(), { showDetails: true })
     expect(none.find('[data-testid="author-line"]').exists()).toBe(false)
   })
 })

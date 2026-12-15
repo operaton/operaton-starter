@@ -34,26 +34,23 @@ describe('AppHeader', () => {
     expect(brand.text()).toBe('Operaton Starter')
   })
 
-  it('has a Main nav with Marketplace, Examples and Docs', async () => {
+  it('has a Main nav with Marketplace and Docs, and no separate Examples link', async () => {
     const { wrapper } = await mountAt('/')
     const nav = wrapper.get('nav[aria-label="Main"]')
     const links = nav.findAll('a')
-    expect(links.map((l) => l.text())).toEqual(['Marketplace', 'Examples', 'Docs'])
+    expect(links.map((l) => l.text())).toEqual(['Marketplace', 'Docs'])
     expect(links[0]!.attributes('href')).toBe('/catalog')
-    expect(links[1]!.attributes('href')).toBe('/catalog?kind=example')
-    expect(links[2]!.attributes('href')).toBe('https://docs.operaton.org')
+    expect(links[1]!.attributes('href')).toBe('https://docs.operaton.org')
+    expect(wrapper.findAll('a').some((a) => a.text() === 'Examples')).toBe(false)
   })
 
-  it('marks Marketplace active on /catalog and Examples active with kind=example', async () => {
-    const a = await mountAt('/catalog')
-    const [m1, e1] = a.wrapper.get('nav').findAll('a')
-    expect(m1!.attributes('aria-current')).toBe('page')
-    expect(e1!.attributes('aria-current')).toBeUndefined()
-    const b = await mountAt('/catalog?kind=example')
-    const [m2, e2] = b.wrapper.get('nav').findAll('a')
-    expect(m2!.attributes('aria-current')).toBeUndefined()
-    expect(e2!.attributes('aria-current')).toBe('page')
-    expect(e2!.classes()).toContain('bg-tint')
+  it('marks Marketplace active on every catalog page, examples included', async () => {
+    for (const url of ['/catalog', '/catalog?kind=example', '/catalog/op/ext/kafka']) {
+      const { wrapper } = await mountAt(url)
+      const marketplace = wrapper.get('nav').findAll('a')[0]!
+      expect(marketplace.attributes('aria-current')).toBe('page')
+      expect(marketplace.classes()).toContain('bg-tint')
+    }
   })
 
   it('has no active link outside the catalog', async () => {

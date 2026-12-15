@@ -80,6 +80,19 @@ paths:
           schema:
             type: boolean
             default: true
+        - name: dependencies
+          in: query
+          description: |
+            Extra Maven dependencies as groupId:artifactId:version, repeatable. Added with compile
+            scope (Gradle: implementation).
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 30
+            items:
+              type: string
+              pattern: "^[A-Za-z0-9_.\\-]+:[A-Za-z0-9_.\\-]+:[A-Za-z0-9_.\\-]+$"
       responses:
         "200":
           description: ZIP archive of the generated project
@@ -391,6 +404,17 @@ components:
           type: boolean
           description: Include GitHub Actions CI/CD skeleton in generated project
           default: true
+        dependencies:
+          type: array
+          maxItems: 30
+          description: |
+            Extra Maven dependencies (for example Operaton connectors or plugins) as
+            groupId:artifactId:version. Added to the generated build file with compile scope
+            (Gradle: implementation). The same groupId:artifactId with two versions is rejected.
+          items:
+            type: string
+            pattern: "^[A-Za-z0-9_.\\-]+:[A-Za-z0-9_.\\-]+:[A-Za-z0-9_.\\-]+$"
+          example: ["io.github.kthoms.operaton.connector.amqp:amqp-connector-spring-boot-starter:0.1.0"]
 
     Metadata:
       type: object

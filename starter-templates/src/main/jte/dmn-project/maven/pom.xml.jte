@@ -66,7 +66,12 @@
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
       <scope>runtime</scope>
-    </dependency>
+    </dependency>@for(var dependency : config.dependencies())
+    <dependency>
+      <groupId>${dependency.groupId()}</groupId>
+      <artifactId>${dependency.artifactId()}</artifactId>
+      <version>${dependency.version()}</version>
+    </dependency>@endfor
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>

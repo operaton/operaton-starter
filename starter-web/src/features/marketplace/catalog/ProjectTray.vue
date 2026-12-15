@@ -2,10 +2,15 @@
 import { ref, computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import TechLogo from '../TechLogo.vue'
-import { logoForEntry, type TechIcon } from '../techLogos'
-import { isEmojiIcon } from '../cardFormat'
+import type { TechIcon } from '../techLogos'
 import type { Example } from '@/generated/types'
-import { useProjectTray, resolveTrayItems, trayKey, type TrayBuildSystem } from '../useProjectTray'
+import {
+  useProjectTray,
+  resolveTrayItems,
+  trayKey,
+  trayTile,
+  type TrayBuildSystem
+} from '../useProjectTray'
 
 const props = defineProps<{
   /** current catalog; null while it is loading or failed to load */
@@ -21,6 +26,16 @@ const BUILD_OPTIONS: { key: TrayBuildSystem; label: string }[] = [
   { key: 'gradle-kotlin', label: 'Gradle Kotlin' }
 ]
 const build = ref<TrayBuildSystem>('maven')
+// the generator opens with the build system chosen here
+const GENERATOR_BUILD: Record<TrayBuildSystem, 'MAVEN' | 'GRADLE_GROOVY' | 'GRADLE_KOTLIN'> = {
+  maven: 'MAVEN',
+  'gradle-groovy': 'GRADLE_GROOVY',
+  'gradle-kotlin': 'GRADLE_KOTLIN'
+}
+const generatorTarget = computed(() => ({
+  path: '/configure',
+  query: { buildSystem: GENERATOR_BUILD[build.value] }
+}))
 const resolved = computed(() => resolveTrayItems(items.value, props.catalog))
 // the tile shows the same picture as the entry's card: its technology logo, else its emoji icon
 const entriesByKey = computed(() => {
@@ -31,11 +46,7 @@ const entriesByKey = computed(() => {
   return map
 })
 function tileFor(key: string): { logo?: TechIcon; emoji?: string } {
-  const entry = entriesByKey.value.get(key)
-  if (!entry) return {}
-  const logo = logoForEntry(entry)
-  if (logo) return { logo }
-  return isEmojiIcon(entry.icon) ? { emoji: entry.icon } : {}
+  return trayTile(entriesByKey.value.get(key))
 }
 const snippets = computed(() => tray.snippetsFor(build.value, props.catalog))
 const hasSnippets = computed(() => snippets.value.length > 0)
@@ -135,7 +146,8 @@ const focus =
     </p>
 
     <p v-if="items.length" class="m-0 text-[13px] text-muted" data-testid="tray-hint">
-      Copy the dependencies into your build file, or open the generator to start a new project.
+      Copy the dependencies into your build file, or open the generator to start a new project with
+      them.
     </p>
 
     <div
@@ -187,7 +199,7 @@ const focus =
     </div>
 
     <RouterLink
-      to="/configure"
+      :to="generatorTarget"
       :class="[
         'flex items-center justify-center min-h-[44px] bg-primary text-white no-underline font-semibold text-[15px] rounded-[10px] hover:bg-primary-dark',
         focus

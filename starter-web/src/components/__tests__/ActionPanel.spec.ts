@@ -47,6 +47,18 @@ describe('ActionPanel', () => {
     expect(w.find('[role="status"]').text()).toBe('Link copied')
   })
 
+  it('shares the tray keys as repeatable extensions, never the derived dependencies', async () => {
+    const w = mountPanel({
+      config: { ...config, dependencies: ['io.g:a:1.0'] },
+      extensionKeys: ['o/r/a', 'o/r/b']
+    })
+    await byText(w, 'Share link').trigger('click')
+    await flushPromises()
+    const url = new URL(writeText.mock.calls[0][0])
+    expect(url.searchParams.getAll('extensions')).toEqual(['o/r/a', 'o/r/b'])
+    expect(url.searchParams.has('dependencies')).toBe(false)
+  })
+
   it('shows visible feedback when copying the link fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     writeText.mockRejectedValue(new Error('denied'))

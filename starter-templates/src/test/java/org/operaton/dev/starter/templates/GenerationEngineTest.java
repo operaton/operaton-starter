@@ -73,6 +73,71 @@ class GenerationEngineTest {
         assertFalse(entries.isEmpty(), "ZIP should contain at least one file");
     }
 
+    /**
+     * Class-level check over every build file: both extra dependencies are rendered in request
+     * order as one contiguous block among the main (non-test) dependencies, and removing that
+     * block gives exactly the build file of a project without extra dependencies.
+     */
+    @ParameterizedTest(name = "extra dependencies: {0} x {1} x {2}")
+    @MethodSource("allCombinations")
+    void extra_dependencies_render_in_every_build_file(ProjectType projectType, BuildSystem buildSystem,
+                                                       DeploymentTarget deploymentTarget) throws Exception {
+        var first = MavenDependency.parse("org.example.ext:first-connector:1.0.0-RC1");
+        var second = MavenDependency.parse("io.example:second_plugin:2.0-build_7");
+
+        String withDeps = buildFile(projectType, buildSystem, deploymentTarget, List.of(first, second));
+        String withEmptyList = buildFile(projectType, buildSystem, deploymentTarget, List.of());
+        String withoutCall = buildFile(projectType, buildSystem, deploymentTarget, null);
+
+        String block = rendered(buildSystem, first) + rendered(buildSystem, second);
+        int at = withDeps.indexOf(block);
+        assertTrue(at >= 0, "both dependencies in order, contiguous, in:\n" + withDeps);
+        assertEquals(withEmptyList, withDeps.replace(block, ""),
+                "the dependency block must be the only difference");
+
+        String testMarker = buildSystem == BuildSystem.MAVEN ? "<scope>test</scope>" : "testImplementation";
+        int firstTest = withDeps.indexOf(testMarker);
+        assertTrue(firstTest < 0 || at < firstTest, "extra dependencies precede test dependencies");
+        String mainDepsStart = buildSystem == BuildSystem.MAVEN ? "\n  <dependencies>\n" : "\ndependencies {\n";
+        assertTrue(withDeps.indexOf(mainDepsStart) >= 0 && withDeps.indexOf(mainDepsStart) < at,
+                "extra dependencies live in the main dependencies section");
+
+        assertEquals(withoutCall, withEmptyList, "an empty list equals no list");
+        assertFalse(withEmptyList.contains("first-connector") || withEmptyList.contains("second_plugin"));
+    }
+
+    private static String rendered(BuildSystem buildSystem, MavenDependency dependency) {
+        return switch (buildSystem) {
+            case MAVEN -> "\n    <dependency>\n"
+                    + "      <groupId>" + dependency.groupId() + "</groupId>\n"
+                    + "      <artifactId>" + dependency.artifactId() + "</artifactId>\n"
+                    + "      <version>" + dependency.version() + "</version>\n"
+                    + "    </dependency>";
+            case GRADLE_GROOVY -> "\n    implementation '" + dependency + "'";
+            case GRADLE_KOTLIN -> "\n    implementation(\"" + dependency + "\")";
+        };
+    }
+
+    private String buildFile(ProjectType projectType, BuildSystem buildSystem, DeploymentTarget deploymentTarget,
+                             List<MavenDependency> dependencies) throws Exception {
+        var builder = ProjectConfig.builder()
+                .groupId("com.example")
+                .artifactId("my-process")
+                .projectName("My Process")
+                .projectType(projectType)
+                .buildSystem(buildSystem)
+                .deploymentTarget(deploymentTarget);
+        if (dependencies != null) {
+            builder.dependencies(dependencies);
+        }
+        String path = switch (buildSystem) {
+            case MAVEN -> "pom.xml";
+            case GRADLE_GROOVY -> "build.gradle";
+            case GRADLE_KOTLIN -> "build.gradle.kts";
+        };
+        return readZipEntry(engine.generate(builder.build()), path);
+    }
+
     @ParameterizedTest(name = "ProcessApp {1} — identity propagation")
     @MethodSource("processApplicationCombinations")
     void process_application_identity_propagates(BuildSystem buildSystem) throws Exception {
@@ -195,7 +260,8 @@ class GenerationEngineTest {
             }
             case GRADLE_GROOVY -> {
                 String buildFile = readZipEntry(zip, "build.gradle");
-                assertTrue(buildFile.contains("compileOnly \"org.operaton.bpm:operaton-engine:"));
+                String engineConfiguration = deploymentTarget == DeploymentTarget.TOMCAT ? "providedCompile" : "compileOnly";
+                assertTrue(buildFile.contains(engineConfiguration + " \"org.operaton.bpm:operaton-engine:"), buildFile);
                 assertTrue(buildFile.contains("repositories {"));
                 assertTrue(buildFile.contains("mavenCentral()"));
                 if (deploymentTarget == DeploymentTarget.TOMCAT) {
@@ -207,7 +273,8 @@ class GenerationEngineTest {
             }
             case GRADLE_KOTLIN -> {
                 String buildFile = readZipEntry(zip, "build.gradle.kts");
-                assertTrue(buildFile.contains("compileOnly(\"org.operaton.bpm:operaton-engine:"));
+                String engineConfiguration = deploymentTarget == DeploymentTarget.TOMCAT ? "providedCompile" : "compileOnly";
+                assertTrue(buildFile.contains(engineConfiguration + "(\"org.operaton.bpm:operaton-engine:"), buildFile);
                 assertTrue(buildFile.contains("repositories {"));
                 assertTrue(buildFile.contains("mavenCentral()"));
                 if (deploymentTarget == DeploymentTarget.TOMCAT) {

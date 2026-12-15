@@ -7,6 +7,8 @@ import {
   cliNotices,
   CliUnsupportedError
 } from '@/features/configure/cli'
+import { configureSearch } from '@/composables/useProjectForm'
+import type { TrayDependency } from '@/features/marketplace/useProjectTray'
 
 const props = defineProps<{
   config: ProjectConfig
@@ -15,6 +17,10 @@ const props = defineProps<{
   formId: string
   typeLabel: string
   isGenerating?: boolean
+  /** project-tray keys (`owner/repo/id`) the shared link carries as `extensions` */
+  extensionKeys?: string[]
+  /** the project tray resolved for this project; the CLI notices name the ones not sent */
+  extensions?: TrayDependency[]
 }>()
 
 type Feedback = { kind: 'ok' | 'error'; text: string }
@@ -40,13 +46,10 @@ const summary = computed(
     `${props.typeLabel} · ${buildSystemLabel(props.config.buildSystem)} · Java ${props.config.javaVersion}`
 )
 
-const shareableUrl = computed(() => {
-  const params = new URLSearchParams()
-  for (const [k, v] of Object.entries(props.config)) {
-    if (v !== undefined && v !== null) params.set(k, String(v))
-  }
-  return `${window.location.origin}/configure?${params.toString()}`
-})
+const shareableUrl = computed(
+  () =>
+    `${window.location.origin}/configure?${configureSearch(props.config, props.extensionKeys ?? [])}`
+)
 
 async function writeClipboard(text: string): Promise<void> {
   if (!navigator.clipboard) {
@@ -71,7 +74,7 @@ async function copyLink() {
 async function copyCli() {
   try {
     const command = buildCliCommand(props.config)
-    const notices = cliNotices(props.config)
+    const notices = cliNotices(props.config, props.extensions ?? [])
     await writeClipboard(command)
     show({
       kind: 'ok',

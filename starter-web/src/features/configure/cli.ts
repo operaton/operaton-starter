@@ -1,4 +1,5 @@
 import type { ProjectConfig } from '@/generated/types'
+import type { TrayDependency } from '@/features/marketplace/useProjectTray'
 
 const SAFE = /^[A-Za-z0-9._/:=@%+-]+$/
 
@@ -11,9 +12,19 @@ export function shellQuote(value: string): string {
 /** What the generator uses when no version is sent (ProjectConfig.DEFAULT_PROJECT_VERSION); the CLI has no version option. */
 export const CLI_DEFAULT_VERSION = '1.0.0-SNAPSHOT'
 
-/** Things the pasted command will not reproduce, as sentences for a visible notice. */
-export function cliNotices(config: ProjectConfig): string[] {
+/**
+ * Things the pasted command will not reproduce, as sentences for a visible notice.
+ * `extensions` is the resolved project tray: those that are not sent (status other than ok) are
+ * absent from the command, so they are named here.
+ */
+export function cliNotices(config: ProjectConfig, extensions: TrayDependency[] = []): string[] {
   const notices: string[] = []
+  const unsent = extensions.filter((e) => e.status !== 'ok')
+  if (unsent.length > 0) {
+    notices.push(
+      `Not in the command (add them to your build by hand): ${unsent.map((e) => e.title).join(', ')}.`
+    )
+  }
   if (!config.dependencyUpdater) {
     notices.push('The CLI always adds a dependency updater (Renovate unless set).')
   }
@@ -50,6 +61,9 @@ export function buildCliCommand(config: ProjectConfig): string {
   if (config.dependencyUpdater) parts.push(`--dependencyUpdater ${config.dependencyUpdater}`)
   if (config.dockerCompose) parts.push('--dockerCompose')
   parts.push(`--githubActions ${config.githubActions ? 'true' : 'false'}`)
+  for (const dependency of config.dependencies ?? []) {
+    parts.push(`--dependencies ${shellQuote(dependency)}`)
+  }
   return `${parts.join(' \\\n  ')} \\\n  > ${shellQuote(config.artifactId)}.zip`
 }
 

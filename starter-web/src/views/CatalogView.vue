@@ -54,9 +54,17 @@ const effectiveSort = computed<SortKey>(() => {
   return urlSort() ?? storedSort.value ?? 'updated'
 })
 
-function navigate(next: FilterState, sort: SortKey | null = urlSort()) {
+// author and last update on the cards: off by default, `details=1` in the URL turns them on
+const showDetails = computed(() => route.query.details === '1')
+
+function navigate(
+  next: FilterState,
+  sort: SortKey | null = urlSort(),
+  details: boolean = showDetails.value
+) {
   const query: Record<string, string | string[]> = filtersToQuery(next)
   if (sort) query.sort = sort
+  if (details) query.details = '1'
   void router.replace({ query }).catch((e: unknown) => {
     console.error('Could not update the catalog URL', e)
   })
@@ -94,6 +102,9 @@ function setSort(key: SortKey) {
   storedSort.value = key
   storeSort(key)
   navigate(filters.value, key)
+}
+function toggleDetails() {
+  navigate(filters.value, urlSort(), !showDetails.value)
 }
 
 // ---- categories ----
@@ -378,31 +389,58 @@ const legendCls = 'text-xs font-bold tracking-[0.06em] uppercase text-muted p-0 
               </li>
             </ul>
           </div>
-          <div
-            class="inline-flex flex-nowrap gap-1 p-1 bg-track rounded-[10px] max-w-full"
-            role="group"
-            aria-label="Sort entries"
-            data-testid="sort-control"
-          >
+          <div class="flex items-center gap-2 flex-wrap max-w-full">
             <button
-              v-for="opt in SORT_OPTIONS"
-              :key="opt.key"
               type="button"
-              :aria-pressed="effectiveSort === opt.key"
-              :aria-label="opt.label"
-              :data-testid="`sort-${opt.key}`"
+              :aria-pressed="showDetails"
               :class="[
-                'min-h-[40px] px-2 sm:px-3 rounded-lg border-0 text-[13px] font-semibold cursor-pointer whitespace-nowrap',
-                effectiveSort === opt.key
-                  ? 'bg-white text-ink shadow-[0_1px_3px_rgba(11,21,51,0.12)]'
-                  : 'bg-transparent text-body2',
+                'inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-[10px] border text-[13px] font-semibold cursor-pointer',
+                showDetails
+                  ? 'bg-tint border-primary text-kind-example-fg'
+                  : 'bg-white border-line-strong text-body2 hover:bg-chip',
                 focus
               ]"
-              @click="setSort(opt.key)"
+              data-testid="details-toggle"
+              @click="toggleDetails"
             >
-              <span class="sm:hidden" aria-hidden="true">{{ SORT_SHORT[opt.key] }}</span>
-              <span class="hidden sm:inline" aria-hidden="true">{{ opt.label }}</span>
+              <span
+                aria-hidden="true"
+                :class="[
+                  'w-4 h-4 flex-none rounded border flex items-center justify-center text-[11px] leading-none',
+                  showDetails
+                    ? 'bg-primary border-primary text-white'
+                    : 'bg-white border-line-strong'
+                ]"
+                >{{ showDetails ? '✓' : '' }}</span
+              >
+              Show author and last update
             </button>
+            <div
+              class="inline-flex flex-nowrap gap-1 p-1 bg-track rounded-[10px] max-w-full"
+              role="group"
+              aria-label="Sort entries"
+              data-testid="sort-control"
+            >
+              <button
+                v-for="opt in SORT_OPTIONS"
+                :key="opt.key"
+                type="button"
+                :aria-pressed="effectiveSort === opt.key"
+                :aria-label="opt.label"
+                :data-testid="`sort-${opt.key}`"
+                :class="[
+                  'min-h-[40px] px-2 sm:px-3 rounded-lg border-0 text-[13px] font-semibold cursor-pointer whitespace-nowrap',
+                  effectiveSort === opt.key
+                    ? 'bg-white text-ink shadow-[0_1px_3px_rgba(11,21,51,0.12)]'
+                    : 'bg-transparent text-body2',
+                  focus
+                ]"
+                @click="setSort(opt.key)"
+              >
+                <span class="sm:hidden" aria-hidden="true">{{ SORT_SHORT[opt.key] }}</span>
+                <span class="hidden sm:inline" aria-hidden="true">{{ opt.label }}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -428,6 +466,7 @@ const legendCls = 'text-xs font-bold tracking-[0.06em] uppercase text-muted p-0 
             :key="entryKey(e)"
             :example="e"
             :download-status="getStatus(e)"
+            :show-details="showDetails"
             @download="handleDownload(e)"
             @retry="retry(e)"
           />

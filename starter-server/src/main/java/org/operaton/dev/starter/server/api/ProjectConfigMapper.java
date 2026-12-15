@@ -4,8 +4,11 @@ import org.operaton.dev.starter.server.model.ProjectConfig;
 import org.operaton.dev.starter.templates.model.BuildSystem;
 import org.operaton.dev.starter.templates.model.DependencyUpdater;
 import org.operaton.dev.starter.templates.model.DeploymentTarget;
+import org.operaton.dev.starter.templates.model.MavenDependency;
 import org.operaton.dev.starter.templates.model.ProjectType;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 /**
  * Maps the OpenAPI-generated {@link ProjectConfig} DTO to the domain
@@ -28,13 +31,20 @@ public class ProjectConfigMapper {
                         : org.operaton.dev.starter.templates.model.ProjectConfig.DEFAULT_JAVA_VERSION)
                 .dependencyUpdater(mapDependencyUpdater(dto.getDependencyUpdater()))
                 .dockerCompose(Boolean.TRUE.equals(dto.getDockerCompose()))
-                .githubActions(!Boolean.FALSE.equals(dto.getGithubActions()));
+                .githubActions(!Boolean.FALSE.equals(dto.getGithubActions()))
+                .dependencies(mapDependencies(dto.getDependencies()));
 
         if (dto.getDeploymentTarget() != null) {
             builder.deploymentTarget(mapDeploymentTarget(dto.getDeploymentTarget()));
         }
 
         return builder.build();
+    }
+
+    /** Every value goes through {@link MavenDependency#parse}, which rejects malformed coordinates. */
+    private List<MavenDependency> mapDependencies(List<String> dto) {
+        if (dto == null) return List.of();
+        return dto.stream().map(MavenDependency::parse).toList();
     }
 
     private ProjectType mapProjectType(org.operaton.dev.starter.server.model.ProjectConfig.ProjectTypeEnum dto) {

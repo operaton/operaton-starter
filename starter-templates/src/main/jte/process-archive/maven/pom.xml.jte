@@ -53,7 +53,12 @@
       <groupId>org.operaton.bpm</groupId>
       <artifactId>operaton-engine</artifactId>
       <scope>provided</scope>
-    </dependency>
+    </dependency>@for(var dependency : config.dependencies())
+    <dependency>
+      <groupId>${dependency.groupId()}</groupId>
+      <artifactId>${dependency.artifactId()}</artifactId>
+      <version>${dependency.version()}</version>
+    </dependency>@endfor
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>

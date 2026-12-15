@@ -134,7 +134,7 @@ describe('HomeView', () => {
     expect(byName['Project templates']!.attributes('href')).toBe('/configure')
   })
 
-  it('ranks featured connectors and popular pills by downloads', async () => {
+  it('ranks featured connectors by downloads', async () => {
     counts = {
       'operaton/hub/kafka': { likes: 0, downloads: 5 },
       'operaton/hub/s3': { likes: 0, downloads: 50 },
@@ -145,8 +145,24 @@ describe('HomeView', () => {
     expect(names[0]).toContain('Title s3')
     expect(names[1]).toContain('Title jira')
     expect(names[2]).toContain('Title kafka')
-    const pills = w.findAll('[data-testid="popular-pill"]')
-    expect(pills[0]!.attributes('href')).toBe('/catalog/operaton/hub/s3')
+  })
+
+  it('has no "Popular:" pills and no marketplace chip, and shows the Operaton logo in the hero', async () => {
+    counts = { 'operaton/hub/s3': { likes: 0, downloads: 50 } }
+    const w = await mountHome()
+    expect(w.text()).not.toContain('Popular:')
+    expect(w.find('[data-testid="popular-pill"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('The Operaton marketplace')
+    const hero = w.get('section[aria-labelledby="home-title"]')
+    const logo = hero.get('svg[data-testid="operaton-logo"]')
+    expect(logo.attributes('role')).toBe('img')
+    expect(logo.attributes('aria-label')).toBe('Operaton')
+    expect(logo.attributes('fill')).toBe('currentColor')
+    // white on the ink hero, and sized for phones and desktops
+    expect(logo.classes()).toEqual(
+      expect.arrayContaining(['text-white', 'w-[88px]', 'lg:w-[136px]'])
+    )
+    expect(hero.classes()).toContain('bg-ink')
   })
 
   it('falls back to lastUpdated when counters are unavailable and never shows 0', async () => {
@@ -261,8 +277,6 @@ describe('HomeView', () => {
     const cards = w.findAll('[data-testid="connector-card"]')
     expect(cards).toHaveLength(2)
     expect(cards.some((c) => c.html().includes('Spring Boot'))).toBe(false)
-    expect(
-      w.findAll('[data-testid="popular-pill"], a').some((a) => a.html().includes('Spring Boot'))
-    ).toBe(false)
+    expect(w.findAll('a').some((a) => a.html().includes('Spring Boot'))).toBe(false)
   })
 })

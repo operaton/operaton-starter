@@ -23,6 +23,7 @@ const data = [
   mk({
     id: 'kafka',
     kind: 'connector',
+    authors: [{ name: 'Kafka Author' }],
     lastUpdated: '2025-01-01',
     integrations: ['kafka'],
     coordinates: [mvn('kafka')],
@@ -168,6 +169,41 @@ describe('CatalogView URL -> filters', () => {
     expect(titles(wrapper)[0]).toBe('ORDER')
     ;({ wrapper } = await mountAt('/catalog?sort=likes'))
     expect(titles(wrapper)[0]).toBe('MAIL')
+  })
+})
+
+describe('CatalogView author and last update toggle', () => {
+  it('hides the author line by default and shows it with details=1', async () => {
+    let { wrapper } = await mountAt('/catalog')
+    const toggle = wrapper.get('[data-testid="details-toggle"]')
+    expect(toggle.element.tagName).toBe('BUTTON')
+    expect(toggle.text()).toContain('Show author and last update')
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('[data-testid="author-line"]').exists()).toBe(false)
+    ;({ wrapper } = await mountAt('/catalog?details=1'))
+    expect(wrapper.get('[data-testid="details-toggle"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('[data-testid="author-line"]').map((l) => l.text())).toContain(
+      'KAKafka Author · updated 1 Jan 2025'
+    )
+  })
+
+  it('writes details=1 to the URL and keeps it across filter and sort changes', async () => {
+    const { wrapper, router } = await mountAt('/catalog?kind=connector')
+    await wrapper.get('[data-testid="details-toggle"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ kind: 'connector', details: '1' })
+    expect(wrapper.find('[data-testid="author-line"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="sort-likes"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({
+      kind: 'connector',
+      sort: 'likes',
+      details: '1'
+    })
+    await wrapper.get('[data-testid="details-toggle"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ kind: 'connector', sort: 'likes' })
+    expect(wrapper.find('[data-testid="author-line"]').exists()).toBe(false)
   })
 })
 
@@ -330,10 +366,14 @@ describe('CatalogView project tray', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it('links to the generator without claiming it adds the dependencies', async () => {
+  it('opens the generator with the build system chosen in the tray', async () => {
     const { wrapper } = await mountAt('/catalog')
-    const link = wrapper.get('[data-testid="tray-generator"]')
-    expect(link.attributes('href')).toBe('/configure')
-    expect(link.text()).toBe('Open the generator')
+    const link = () => wrapper.get('[data-testid="tray-generator"]')
+    expect(link().attributes('href')).toBe('/configure?buildSystem=MAVEN')
+    expect(link().text()).toBe('Open the generator')
+    await wrapper.get('[data-testid="tray-build-gradle-groovy"]').trigger('click')
+    expect(link().attributes('href')).toBe('/configure?buildSystem=GRADLE_GROOVY')
+    await wrapper.get('[data-testid="tray-build-gradle-kotlin"]').trigger('click')
+    expect(link().attributes('href')).toBe('/configure?buildSystem=GRADLE_KOTLIN')
   })
 })
