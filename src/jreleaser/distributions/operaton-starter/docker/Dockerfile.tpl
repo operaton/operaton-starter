@@ -13,4 +13,7 @@ COPY --from=builder /build/extracted/application/ ./
 
 EXPOSE 8080
 
+# The released image uses the public Abacus counter service; local runs simulate counters in a file.
+ENV STARTER_EXAMPLES_COUNTERS_STORE=abacus
+
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

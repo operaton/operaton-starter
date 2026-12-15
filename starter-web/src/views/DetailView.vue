@@ -14,7 +14,7 @@ import {
   mavenDependencySnippet
 } from '@/features/examples/installSnippet'
 import TechLogo from '@/features/marketplace/TechLogo.vue'
-import { logoForEntry, techStrip } from '@/features/marketplace/techLogos'
+import { logoForEntry, techStrip, tileSurface } from '@/features/marketplace/techLogos'
 import {
   useProjectTray,
   trayItemFor,
@@ -101,7 +101,7 @@ const updated = computed(() =>
 )
 
 // ---- counters ----
-const { countsFor, isLiked, like, bumpDownload, recordInstall } = useExampleCounters()
+const { countsFor, isLiked, toggleLike, bumpDownload, recordInstall } = useExampleCounters()
 const counts = computed(() => (entry.value ? countsFor(entry.value) : null))
 const liked = computed(() => (entry.value ? isLiked(entry.value) : false))
 const likeLabel = computed(() => {
@@ -119,8 +119,8 @@ const downloadsLabel = computed(() => {
   return `${c.downloads} ${c.downloads === 1 ? 'download' : 'downloads'}`
 })
 function onLike() {
-  if (!entry.value || liked.value || !counts.value) return
-  void like(entry.value)
+  if (!entry.value || !counts.value) return
+  void toggleLike(entry.value)
 }
 
 // ---- install / CTAs ----
@@ -280,7 +280,7 @@ const card = 'bg-white border border-line rounded-[14px] p-5 min-w-0'
               :style="tileStyle"
               data-testid="detail-tile"
             >
-              <TechLogo v-if="logo" :icon="logo" :size="52" />
+              <TechLogo v-if="logo" :icon="logo" :size="52" surface="light" />
               <img
                 v-else-if="iconUrl"
                 :src="iconUrl"
@@ -332,17 +332,16 @@ const card = 'bg-white border border-line rounded-[14px] p-5 min-w-0'
                   :class="[
                     'inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg border text-[13px] font-semibold',
                     liked
-                      ? 'bg-[#FDECEC] text-[#B42318] border-[#F8C9C9] cursor-default'
-                      : 'bg-white text-body2 border-line-strong',
-                    !liked && counts ? 'cursor-pointer hover:bg-code' : '',
+                      ? 'bg-[#FDECEC] text-[#B42318] border-[#F8C9C9] hover:bg-[#FBDADA]'
+                      : 'bg-white text-body2 border-line-strong hover:bg-code',
+                    counts ? 'cursor-pointer' : '',
                     !counts ? 'cursor-not-allowed' : ''
                   ]"
                   :aria-pressed="liked"
                   :aria-label="likeLabel"
                   :aria-describedby="likeNoteId"
-                  :aria-disabled="liked ? 'true' : undefined"
                   :disabled="!counts"
-                  title="Likes are counted once and can't be taken back"
+                  :title="liked ? 'Click again to take back your like' : 'Like'"
                   data-testid="like-btn"
                   @click="onLike"
                 >
@@ -364,7 +363,7 @@ const card = 'bg-white border border-line rounded-[14px] p-5 min-w-0'
                   }}</span>
                 </button>
                 <span :id="likeNoteId" class="sr-only"
-                  >Likes are counted once and can't be taken back.</span
+                  >You can take back a like by clicking again.</span
                 >
                 <span
                   class="inline-flex items-center gap-1 text-[13px] font-semibold text-body2 px-1"
@@ -505,7 +504,7 @@ const card = 'bg-white border border-line rounded-[14px] p-5 min-w-0'
                       ]"
                       data-testid="related-tile"
                     >
-                      <TechLogo :icon="t" :size="16" />
+                      <TechLogo :icon="t" :size="16" :surface="tileSurface(t)" />
                     </span>
                   </span>
                   <span class="min-w-0 flex flex-col">
@@ -565,7 +564,7 @@ const card = 'bg-white border border-line rounded-[14px] p-5 min-w-0'
                     t.icon.dark ? 'bg-tile-dark border-tile-dark' : 'bg-tile border-tile-line'
                   ]"
                 >
-                  <TechLogo :icon="t.icon" :size="18" decorative />
+                  <TechLogo :icon="t.icon" :size="18" :surface="tileSurface(t.icon)" decorative />
                 </span>
                 {{ t.label }}
               </li>

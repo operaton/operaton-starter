@@ -194,7 +194,13 @@ const focus =
           class="w-7 h-7 flex-none rounded-[7px] bg-tile border border-tile-line flex items-center justify-center text-sm"
           aria-hidden="true"
         >
-          <TechLogo v-if="tileFor(e.key).logo" :icon="tileFor(e.key).logo!" :size="16" decorative />
+          <TechLogo
+            v-if="tileFor(e.key).logo"
+            :icon="tileFor(e.key).logo!"
+            :size="16"
+            surface="light"
+            decorative
+          />
           <span v-else-if="tileFor(e.key).emoji">{{ tileFor(e.key).emoji }}</span>
           <span v-else class="text-[10px] font-bold text-ink">{{
             e.title.slice(0, 2).toUpperCase()
@@ -350,6 +356,7 @@ const focus =
               v-if="tileFor(trayKey(entry)).logo"
               :icon="tileFor(trayKey(entry)).logo!"
               :size="16"
+              surface="light"
               decorative
             />
             <span v-else-if="tileFor(trayKey(entry)).emoji">{{

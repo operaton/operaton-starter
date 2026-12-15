@@ -101,6 +101,17 @@ export async function likeExample(owner: string, repo: string, exampleId: string
   }
 }
 
+export async function unlikeExample(owner: string, repo: string, exampleId: string): Promise<void> {
+  const response = await fetch(`${BASE_URL}/api/v1/examples/${owner}/${repo}/${exampleId}/unlike`, {
+    method: 'POST',
+    headers: { Accept: 'application/problem+json', 'X-Starter-Client': 'web' }
+  })
+  if (response.status !== 202) {
+    const problem: ProblemDetail = await response.json()
+    throw problem
+  }
+}
+
 export async function recordExampleInstall(
   owner: string,
   repo: string,

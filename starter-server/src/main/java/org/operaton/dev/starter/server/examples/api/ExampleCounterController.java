@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Like/download counters for examples: GET counters, POST like, POST install. */
+/** Like/download counters for examples: GET counters, POST like, POST unlike, POST install. */
 @RestController
 @RequestMapping("/api/v1/examples")
 public class ExampleCounterController {
@@ -41,6 +41,13 @@ public class ExampleCounterController {
                                   @PathVariable String exampleId, HttpServletRequest request) {
         return record(owner, repo, exampleId, request, entry ->
                 counterService.recordLike(entry, ClientAddress.resolve(request)));
+    }
+
+    @PostMapping("/{owner}/{repo}/{exampleId}/unlike")
+    public ResponseEntity<?> unlike(@PathVariable String owner, @PathVariable String repo,
+                                    @PathVariable String exampleId, HttpServletRequest request) {
+        return record(owner, repo, exampleId, request, entry ->
+                counterService.recordUnlike(entry, ClientAddress.resolve(request)));
     }
 
     @PostMapping("/{owner}/{repo}/{exampleId}/install")

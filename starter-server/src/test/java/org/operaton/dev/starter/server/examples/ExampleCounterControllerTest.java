@@ -91,4 +91,30 @@ class ExampleCounterControllerTest {
                 .andExpect(jsonPath("$.detail").value("Counting is switched off on this instance"));
         mvc.perform(post("/api/v1/examples/o/r/ex/install").header("X-Starter-Client", "web").with(r -> { r.setRemoteAddr("8.8.8.8"); return r; })).andExpect(status().isServiceUnavailable());
     }
+
+    @Test
+    void unlike_returns_202_and_records() throws Exception {
+        mvc.perform(post("/api/v1/examples/o/r/ex/unlike").header("X-Starter-Client", "web").with(r -> { r.setRemoteAddr("9.9.9.9"); return r; }))
+                .andExpect(status().isAccepted());
+        verify(service).recordUnlike("o/r/ex", "9.9.9.9");
+    }
+
+    @Test
+    void unlike_without_client_header_returns_400() throws Exception {
+        mvc.perform(post("/api/v1/examples/o/r/ex/unlike")).andExpect(status().isBadRequest());
+        verify(service, never()).recordUnlike(any(), any());
+    }
+
+    @Test
+    void unlike_unknown_entry_returns_404() throws Exception {
+        mvc.perform(post("/api/v1/examples/o/r/nope/unlike").header("X-Starter-Client", "web")).andExpect(status().isNotFound());
+        verify(service, never()).recordUnlike(any(), any());
+    }
+
+    @Test
+    void unlike_disabled_returns_503() throws Exception {
+        when(service.isEnabled()).thenReturn(false);
+        mvc.perform(post("/api/v1/examples/o/r/ex/unlike").header("X-Starter-Client", "web"))
+                .andExpect(status().isServiceUnavailable());
+    }
 }

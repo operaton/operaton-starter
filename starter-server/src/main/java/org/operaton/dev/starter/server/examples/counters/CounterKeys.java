@@ -10,6 +10,7 @@ public final class CounterKeys {
 
     static final String DOWNLOAD_PREFIX = "dl";
     static final String LIKE_PREFIX = "like";
+    static final String UNLIKE_PREFIX = "unlike";
     private static final int HASH_HEX_CHARS = 24;
 
     private CounterKeys() {
@@ -33,6 +34,10 @@ public final class CounterKeys {
 
     public static String likeKey(String entryKey) {
         return LIKE_PREFIX + hash(entryKey);
+    }
+
+    public static String unlikeKey(String entryKey) {
+        return UNLIKE_PREFIX + hash(entryKey);
     }
 
     /** Full SHA-256 hex of the input. */

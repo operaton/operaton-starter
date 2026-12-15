@@ -30,4 +30,7 @@ EXPOSE 8080
 #   STARTER_DEFAULTS_OPERATON_VERSION  Pin Operaton version for generated projects
 #   STARTER_CORS_ALLOWED_ORIGINS       Comma-separated list of allowed CORS origins
 
+# The container uses the public Abacus counter service; local runs simulate counters in a file.
+ENV STARTER_EXAMPLES_COUNTERS_STORE=abacus
+
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

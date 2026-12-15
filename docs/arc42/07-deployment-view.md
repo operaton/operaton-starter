@@ -129,7 +129,7 @@ docker run -d \
 
 Old-form names (`DEFAULT_GROUP_ID`, `MAVEN_REGISTRY`, `CORS_ALLOWED_ORIGINS`) are supported as fallbacks for backwards compatibility.
 
-**Key property:** All configuration is via environment variables. Generation itself makes no external network calls; the gallery counters call Abacus (see below) unless switched off.
+**Key property:** All configuration is via environment variables. Generation itself makes no external network calls; the gallery counters call Abacus (see below) unless switched off or set to the local `file` store.
 
 ### Reverse proxy and client address
 
@@ -137,13 +137,15 @@ The server does not parse `X-Forwarded-For` itself. `server.forward-headers-stra
 
 ### Example counters configuration
 
-The gallery's like and download counters are stored in the public Abacus service (`https://abacus.jasoncameron.dev`, no API key, no host setup). Only `starter-server` calls it. Each entry has two Abacus counters in one namespace; the key is `dl` or `like` plus the first 24 hex characters of SHA-256 of `owner/repo/exampleId`. The server reads all counts every 5 minutes and serves the cached copy (`GET /api/v1/examples/counters`); `available` is true only after a successful read. Outbound calls are throttled to a total of 25 per 10 s (Abacus allows 30 per 10 s per IP), split into a write bucket (`max(1, total*2/5)` per 10 s) and a read bucket (the rest), so scheduled reads never wait on user actions. Scheduling is switched on in the server (`@EnableScheduling`) with a pool of 2 threads. Downloads are counted only for `GET` (not `HEAD`).
+The gallery's like and download counters are kept in a counter store chosen by `STARTER_EXAMPLES_COUNTERS_STORE`. Both Docker images (the released one from `src/jreleaser/.../docker/Dockerfile.tpl` and the root `Dockerfile`) set it to `abacus`: the public Abacus service (`https://abacus.jasoncameron.dev`, no API key, no host setup). The application default is `file`: a local JSON file (`STARTER_EXAMPLES_COUNTERS_FILE`), so a server started locally simulates the counters without network access and keeps them across restarts. Only `starter-server` calls the store. Each entry has three counters in one namespace; the key is `dl`, `like` or `unlike` plus the first 24 hex characters of SHA-256 of `owner/repo/exampleId`. The server reads all counts every 5 minutes and serves the cached copy (`GET /api/v1/examples/counters`); `available` is true only after a successful read. Outbound calls are throttled to a total of 25 per 10 s (Abacus allows 30 per 10 s per IP), split into a write bucket (`max(1, total*2/5)` per 10 s) and a read bucket (the rest), so scheduled reads never wait on user actions. Scheduling is switched on in the server (`@EnableScheduling`) with a pool of 2 threads. Downloads are counted only for `GET` (not `HEAD`).
 
-`POST .../like` and `.../install` require the request header `X-Starter-Client` (400 without it) and are de-duplicated per client address while the server runs (hashes only), and so are ZIP downloads. The client address is the one resolved by Tomcat's RemoteIpValve (see "Reverse proxy and client address" above).
+`POST .../like`, `.../unlike` and `.../install` require the request header `X-Starter-Client` (400 without it) and are de-duplicated per client address while the server runs (hashes only), and so are ZIP downloads. The client address is the one resolved by Tomcat's RemoteIpValve (see "Reverse proxy and client address" above).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `STARTER_EXAMPLES_COUNTERS_ENABLED` | `true` | Switch counting on or off. Off: counter endpoints answer 503 and `available` is false |
+| `STARTER_EXAMPLES_COUNTERS_STORE` | `file` (`abacus` in the Docker image) | Counter store: `abacus` (public Abacus service) or `file` (local JSON file, for development) |
+| `STARTER_EXAMPLES_COUNTERS_FILE` | `~/.operaton-starter/counters.json` | JSON file of the `file` store; created on first write, a corrupt file stops startup |
 | `STARTER_EXAMPLES_COUNTERS_BASEURL` | `https://abacus.jasoncameron.dev` | Counter service base URL; must be https (http only for `localhost` / `127.0.0.1`) |
 | `STARTER_EXAMPLES_COUNTERS_NAMESPACE` | `operatonstarter` | Abacus namespace, 3-64 characters `a-z0-9` |
 | `STARTER_EXAMPLES_COUNTERS_REFRESHINTERVAL` | `PT5M` | How often the server re-reads all counts (ISO-8601 duration, minimum `PT30S`) |

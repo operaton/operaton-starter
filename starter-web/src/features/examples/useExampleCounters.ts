@@ -1,5 +1,10 @@
 import { ref, type Ref } from 'vue'
-import { getExampleCounters, likeExample, recordExampleInstall } from '@/generated/api'
+import {
+  getExampleCounters,
+  likeExample,
+  recordExampleInstall,
+  unlikeExample
+} from '@/generated/api'
 import type { Example, ExampleCounter, ProblemDetail } from '@/generated/types'
 
 const LIKED_KEY = 'operaton-starter.liked'
@@ -10,6 +15,9 @@ const counters = ref<Record<string, ExampleCounter>>({})
 const error = ref<ProblemDetail | null>(null)
 const liked = ref<string[]>(readLiked())
 let started = false
+// Entries with a like or unlike request in flight: clicks on them are ignored until it settles,
+// so a fast double click cannot interleave a like and an unlike and corrupt their rollbacks.
+const pending = new Set<string>()
 
 function readLiked(): string[] {
   try {
@@ -88,6 +96,8 @@ export function useExampleCounters(): {
   countsFor: (example: Example) => ExampleCounter | null
   isLiked: (example: Example) => boolean
   like: (example: Example) => Promise<void>
+  unlike: (example: Example) => Promise<void>
+  toggleLike: (example: Example) => Promise<void>
   bumpDownload: (example: Example) => void
   recordInstall: (example: Example) => Promise<void>
 } {
@@ -108,8 +118,9 @@ export function useExampleCounters(): {
 
   async function like(example: Example): Promise<void> {
     const key = entryKey(example)
-    if (!available.value || key === null || isLiked(example)) return
+    if (!available.value || key === null || pending.has(key) || isLiked(example)) return
     const [owner, repo] = splitRepo(example)
+    pending.add(key)
     liked.value = [...liked.value, key]
     adjust(key, 'likes', 1)
     writeLiked()
@@ -120,7 +131,33 @@ export function useExampleCounters(): {
       adjust(key, 'likes', -1)
       writeLiked()
       error.value = toProblem(err, 'Could not record your like')
+    } finally {
+      pending.delete(key)
     }
+  }
+
+  async function unlike(example: Example): Promise<void> {
+    const key = entryKey(example)
+    if (!available.value || key === null || pending.has(key) || !isLiked(example)) return
+    const [owner, repo] = splitRepo(example)
+    pending.add(key)
+    liked.value = liked.value.filter((k) => k !== key)
+    adjust(key, 'likes', -1)
+    writeLiked()
+    try {
+      await unlikeExample(owner, repo, example.id)
+    } catch (err) {
+      liked.value = [...liked.value, key]
+      adjust(key, 'likes', 1)
+      writeLiked()
+      error.value = toProblem(err, 'Could not take back your like')
+    } finally {
+      pending.delete(key)
+    }
+  }
+
+  function toggleLike(example: Example): Promise<void> {
+    return isLiked(example) ? unlike(example) : like(example)
   }
 
   function bumpDownload(example: Example): void {
@@ -140,7 +177,17 @@ export function useExampleCounters(): {
     }
   }
 
-  return { available, error, countsFor, isLiked, like, bumpDownload, recordInstall }
+  return {
+    available,
+    error,
+    countsFor,
+    isLiked,
+    like,
+    unlike,
+    toggleLike,
+    bumpDownload,
+    recordInstall
+  }
 }
 
 /** Formats a count compactly: 999 -> "999", 2100 -> "2.1k", 1500000 -> "1.5M". */

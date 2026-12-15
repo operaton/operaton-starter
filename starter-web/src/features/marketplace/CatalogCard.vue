@@ -6,7 +6,7 @@ import { installSnippet } from '@/features/examples/installSnippet'
 import type { DownloadStatus } from '@/features/examples/useExampleDownload'
 import { useExampleCounters, formatCount } from '@/features/examples/useExampleCounters'
 import TechLogo from './TechLogo.vue'
-import { logoForEntry, techStrip } from './techLogos'
+import { logoForEntry, techStrip, tileSurface } from './techLogos'
 import { useProjectTray, trayItemFor, mavenCoordinates } from './useProjectTray'
 import {
   kindOf,
@@ -97,8 +97,8 @@ const authorLine = computed(() =>
 )
 const authorInitials = computed(() => (authorName.value ? initialsOf(authorName.value) : null))
 
-// ---- counters (likes are one-way; counts show – when unavailable) ----
-const { countsFor, isLiked, like, recordInstall } = useExampleCounters()
+// ---- counters (likes toggle; counts show – when unavailable) ----
+const { countsFor, isLiked, toggleLike, recordInstall } = useExampleCounters()
 const counts = computed(() => countsFor(props.example))
 const liked = computed(() => isLiked(props.example))
 const likeLabel = computed(() => {
@@ -110,15 +110,15 @@ const likeLabel = computed(() => {
     ? `You liked ${props.example.title}, ${n} ${noun}`
     : `Like ${props.example.title}, ${n} ${noun}`
 })
-const likeTitle = "Likes are counted once and can't be taken back"
+const likeTitle = computed(() => (liked.value ? 'Click again to take back your like' : 'Like'))
 const downloadsLabel = computed(() => {
   const c = counts.value
   if (!c) return 'count unavailable'
   return `${c.downloads} ${c.downloads === 1 ? 'download' : 'downloads'}`
 })
 function onLike() {
-  if (liked.value || !counts.value) return
-  void like(props.example)
+  if (!counts.value) return
+  void toggleLike(props.example)
 }
 
 // ---- CTA ----
@@ -202,7 +202,7 @@ const toggleCta = `${ctaClasses} border border-primary bg-white text-primary hov
         <span
           class="w-[76px] h-[76px] rounded-[18px] bg-white shadow-[0_4px_14px_rgba(11,21,51,0.10)] flex items-center justify-center"
         >
-          <TechLogo :icon="logo" :size="44" />
+          <TechLogo :icon="logo" :size="44" surface="light" />
         </span>
         <code
           v-if="previewCommand"
@@ -274,7 +274,7 @@ const toggleCta = `${ctaClasses} border border-primary bg-white text-primary hov
           ]"
           data-testid="tech-tile"
         >
-          <TechLogo :icon="t" :size="15" />
+          <TechLogo :icon="t" :size="15" :surface="tileSurface(t)" />
         </span>
         <span
           v-for="c in concepts"
@@ -309,15 +309,14 @@ const toggleCta = `${ctaClasses} border border-primary bg-white text-primary hov
             :class="[
               'like-btn inline-flex items-center gap-1.5 min-h-[40px] px-2.5 rounded-lg border text-[13px] font-semibold',
               liked
-                ? 'bg-[#FDECEC] text-[#B42318] border-[#F8C9C9] cursor-default'
-                : 'bg-white text-body2 border-line-strong',
-              !liked && counts ? 'cursor-pointer hover:bg-code' : '',
+                ? 'bg-[#FDECEC] text-[#B42318] border-[#F8C9C9] hover:bg-[#FBDADA]'
+                : 'bg-white text-body2 border-line-strong hover:bg-code',
+              counts ? 'cursor-pointer' : '',
               !counts ? 'cursor-not-allowed' : ''
             ]"
             :aria-pressed="liked"
             :aria-label="likeLabel"
             :aria-describedby="likeNoteId"
-            :aria-disabled="liked ? 'true' : undefined"
             :title="likeTitle"
             :disabled="!counts"
             @click="onLike"
@@ -339,9 +338,7 @@ const toggleCta = `${ctaClasses} border border-primary bg-white text-primary hov
               counts ? formatCount(counts.likes) : '–'
             }}</span>
           </button>
-          <span :id="likeNoteId" class="sr-only"
-            >Likes are counted once and can't be taken back.</span
-          >
+          <span :id="likeNoteId" class="sr-only">You can take back a like by clicking again.</span>
           <span
             class="inline-flex items-center gap-1 text-[13px] font-semibold text-body2 px-1"
             role="img"
