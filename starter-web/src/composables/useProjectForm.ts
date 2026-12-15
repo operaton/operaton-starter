@@ -64,8 +64,22 @@ export function configureSearch(config: ProjectConfig, extensionKeys: string[]):
 }
 
 // Validation
-const GROUP_ID_RE = /^[a-zA-Z][a-zA-Z0-9.-]*$/
+// Mirrors the server rules (values are rendered verbatim into pom.xml / Gradle files).
+const GROUP_ID_RE = /^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$/
 const ARTIFACT_ID_RE = /^[a-zA-Z][a-zA-Z0-9-]*$/
+const VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
+const PROJECT_NAME_RE = /^[A-Za-z0-9]([A-Za-z0-9 _.-]*[A-Za-z0-9_-])?$/
+/** Java reserved keywords and literals (JLS 3.9): not allowed as a package segment. */
+const JAVA_RESERVED = new Set(
+  (
+    'abstract assert boolean break byte case catch char class const continue default do double else enum ' +
+    'extends final finally float for goto if implements import instanceof int interface long native new ' +
+    'package private protected public return short static strictfp super switch synchronized this throw ' +
+    'throws transient try void volatile while true false null _'
+  ).split(' ')
+)
+const MAX_NAME_LENGTH = 100
+const MAX_VERSION_LENGTH = 64
 
 interface FormErrors {
   groupId?: string
@@ -220,14 +234,19 @@ export function useProjectForm(catalog: Ref<Example[] | null>) {
         gradleDsl.value = 'GRADLE_KOTLIN'
       }
     }
-    if (query.groupId && GROUP_ID_RE.test(query.groupId)) {
+    // Invalid text values are loaded as-is so the inline field error shows; the
+    // form stays invalid and nothing is generated until the user fixes them.
+    if (query.groupId) {
       form.groupId = query.groupId
     }
-    if (query.artifactId && ARTIFACT_ID_RE.test(query.artifactId)) {
+    if (query.artifactId) {
       form.artifactId = query.artifactId
     }
     if (query.projectName?.trim()) {
       form.projectName = query.projectName
+    }
+    if (query.version?.trim()) {
+      form.version = query.version
     }
     if (query.javaVersion) {
       const javaVersion = Number(query.javaVersion)
@@ -263,12 +282,32 @@ export function useProjectForm(catalog: Ref<Example[] | null>) {
   // Validation
   const errors = computed<FormErrors>(() => {
     const e: FormErrors = {}
-    if (!GROUP_ID_RE.test(form.groupId)) e.groupId = 'Use letters, numbers, dots, and hyphens only'
+    const groupKeyword = form.groupId.split('.').find((segment) => JAVA_RESERVED.has(segment))
+    if (!GROUP_ID_RE.test(form.groupId))
+      e.groupId =
+        "Group ID must be dot-separated names of letters, digits and '_', each starting with a letter or '_'"
+    else if (groupKeyword !== undefined)
+      e.groupId = `Group ID must not contain the Java keyword '${groupKeyword}' as a segment`
+    else if (form.groupId.length > MAX_NAME_LENGTH)
+      e.groupId = `Group ID must be at most ${MAX_NAME_LENGTH} characters`
     if (!ARTIFACT_ID_RE.test(form.artifactId))
-      e.artifactId = 'Use letters, numbers, and hyphens only'
+      e.artifactId = "Artifact ID may contain letters, digits and '-', and must start with a letter"
+    else if (JAVA_RESERVED.has(form.artifactId.replace(/-/g, '')))
+      e.artifactId = 'Artifact ID must not be a Java keyword (it becomes part of the Java package)'
+    else if (form.artifactId.length > MAX_NAME_LENGTH)
+      e.artifactId = `Artifact ID must be at most ${MAX_NAME_LENGTH} characters`
     if (!form.projectName?.trim()) e.projectName = 'Project name is required'
-    if (!form.version?.trim() || /\s/.test(form.version))
-      e.version = 'Version is required and must not contain whitespace'
+    else if (!PROJECT_NAME_RE.test(form.projectName))
+      e.projectName =
+        "Project name may contain letters, digits, spaces, '.', '_' and '-', must start with a letter or digit and must not end with '.' or a space"
+    else if (form.projectName.length > MAX_NAME_LENGTH)
+      e.projectName = `Project name must be at most ${MAX_NAME_LENGTH} characters`
+    if (!form.version?.trim()) e.version = 'Version is required'
+    else if (!VERSION_RE.test(form.version))
+      e.version =
+        "Version may contain letters, digits, '.', '_' and '-', and must start with a letter or digit"
+    else if (form.version.length > MAX_VERSION_LENGTH)
+      e.version = `Version must be at most ${MAX_VERSION_LENGTH} characters`
     if (!isOneOf(form.projectType, PROJECT_TYPES)) {
       e.projectType = 'Select a supported project type'
     }

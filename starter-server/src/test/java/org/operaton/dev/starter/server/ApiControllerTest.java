@@ -190,4 +190,56 @@ class ApiControllerTest {
         }
         throw new AssertionError("No ZIP entry ending with " + suffix);
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "groupId=x%3C%2FgroupId%3E%3Cbuild%3E&artifactId=a&projectName=p",
+        "groupId=com.example&artifactId=..%2F..%2Fx&projectName=p",
+        "groupId=com.example&artifactId=a&projectName=a%27%3B%20println%20%27x",
+        "groupId=com.example&artifactId=a&projectName=a%22%20%2B%20System.exit(0)%20%2B%20%22",
+        "groupId=com.example&artifactId=a&projectName=p&version=%24%7B%27x%27.execute()%7D",
+        "groupId=com.example&artifactId=a&projectName=p&buildSystem=GRADLE_GROOVY&version=1.0%22%3Bx"
+    })
+    void generate_get_rejects_values_that_would_break_out_of_the_build_file(String query) throws Exception {
+        var response = httpClient.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/generate?" + query)).build(),
+            HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(400, response.statusCode(), response.body());
+    }
+
+    @Test
+    void generate_post_rejects_a_project_name_that_would_break_out_of_the_build_file() throws Exception {
+        var response = httpClient.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/generate"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                    {"projectType":"PROCESS_APPLICATION","buildSystem":"GRADLE_KOTLIN",
+                     "groupId":"com.example","artifactId":"a","projectName":"a\\" + x + \\""}"""))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(400, response.statusCode(), response.body());
+    }
+
+    @Test
+    void generate_get_puts_a_valid_version_into_the_build_file() throws Exception {
+        var response = httpClient.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                + "/api/v1/generate?groupId=com.example&artifactId=my-process&projectName=My%20Process"
+                + "&version=2.3.1.Final")).build(),
+            HttpResponse.BodyHandlers.ofByteArray());
+
+        assertEquals(200, response.statusCode());
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
+            for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+                if (e.getName().endsWith("pom.xml")) {
+                    String pom = new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    assertTrue(pom.contains("<version>2.3.1.Final</version>"), pom);
+                    return;
+                }
+            }
+        }
+        throw new AssertionError("no pom.xml in the generated ZIP");
+    }
 }

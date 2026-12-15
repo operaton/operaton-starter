@@ -50,34 +50,42 @@ public class PreviewController {
             return ResponseEntity.badRequest().build();
         }
 
-        boolean jteTemplate = request.templateId().endsWith(".jte");
-        if (jteTemplate && request.config() == null) {
-            return ResponseEntity.badRequest().build();
-        }
-        // Mapped outside the catch-all below: an invalid config (bad dependency coordinate,
-        // conflicting versions, missing field) is a client error that GlobalExceptionHandler
-        // turns into a 400 Problem Details, not a 500.
-        var domainConfig = jteTemplate
-                ? mapper.toDomain(request.config()).withGeneratorDefaults(
-                        properties.defaults().operatonVersion(),
-                        properties.defaults().mavenRegistry())
-                : null;
-
+        String templateId = request.templateId();
         String content;
-        try {
-            if (jteTemplate) {
-                content = engine.renderSingleTemplate(request.templateId(), domainConfig);
-            } else {
-                // Plain static resource (e.g. banner.txt)
-                var resource = resourceLoader.getResource("classpath:" + request.templateId());
-                content = resource.getContentAsString(StandardCharsets.UTF_8);
+        if (templateId.endsWith(".jte")) {
+            // a template name, never a path: no traversal, absolute paths or URL-like prefixes
+            if (templateId.contains("..") || templateId.startsWith("/")
+                    || templateId.contains("\\") || templateId.contains(":")) {
+                log.warn("Rejected preview of template id: {}", templateId);
+                return ResponseEntity.notFound().build();
             }
-        } catch (IOException e) {
-            log.warn("Failed to read static resource for preview: {}", request.templateId(), e);
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            log.warn("Failed to render template for preview: {}", request.templateId(), e);
-            return ResponseEntity.internalServerError().build();
+            if (request.config() == null) {
+                return ResponseEntity.badRequest().build();
+            }
+            // Invalid config: IllegalArgumentException/IllegalStateException -> 400 via GlobalExceptionHandler
+            var domainConfig = mapper.toDomain(request.config()).withGeneratorDefaults(
+                    properties.defaults().operatonVersion(),
+                    properties.defaults().mavenRegistry()
+            );
+            try {
+                content = engine.renderSingleTemplate(templateId, domainConfig);
+            } catch (Exception e) {
+                log.warn("Failed to render template for preview: {}", templateId, e);
+                return ResponseEntity.internalServerError().build();
+            }
+        } else {
+            // Only static resources listed in the metadata manifest are served (no arbitrary classpath reads).
+            if (!MetadataController.STATIC_PREVIEW_TEMPLATE_IDS.contains(templateId)) {
+                log.warn("Rejected preview of unlisted static resource: {}", templateId);
+                return ResponseEntity.notFound().build();
+            }
+            try {
+                content = resourceLoader.getResource("classpath:jte-sources/" + templateId)
+                        .getContentAsString(StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                log.warn("Failed to read static resource for preview: {}", templateId, e);
+                return ResponseEntity.notFound().build();
+            }
         }
 
         return ResponseEntity.ok(Map.of("content", content));

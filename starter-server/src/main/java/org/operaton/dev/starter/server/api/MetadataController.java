@@ -31,6 +31,15 @@ public class MetadataController {
 
     private static final Logger log = LoggerFactory.getLogger(MetadataController.class);
 
+    static final String BANNER_TEMPLATE_ID = "process-application/banner.txt";
+
+    /**
+     * Non-.jte manifest entries whose raw content may be previewed. Single source of truth:
+     * every static templateId used in a manifest must be listed here, and
+     * {@code PreviewController} serves nothing else that is not a .jte template.
+     */
+    static final java.util.Set<String> STATIC_PREVIEW_TEMPLATE_IDS = java.util.Set.of(BANNER_TEMPLATE_ID);
+
     private final StarterProperties properties;
     private final ResourceLoader resourceLoader;
     private final ExampleRegistry exampleRegistry;
@@ -175,7 +184,7 @@ public class MetadataController {
         entries.add(entry("src/main/resources/{artifactId}.bpmn", null, "process-application/process.bpmn.jte"));
         entries.add(entry("src/main/resources/application.properties", null, "process-application/application.properties.jte"));
         entries.add(entry("src/test/java/{package}/ProcessIT.java", null, "process-application/ProcessIT.java.jte"));
-        entries.add(entry("src/main/resources/banner.txt", null, "process-application/banner.txt"));
+        entries.add(entry("src/main/resources/banner.txt", null, BANNER_TEMPLATE_ID));
         entries.add(entry("README.md", null, "common/README.md.jte"));
         entries.add(entry("renovate.json", "dependencyUpdater == 'RENOVATE'", "common/renovate.json.jte"));
         entries.add(entry(".github/dependabot.yml", "dependencyUpdater == 'DEPENDABOT'", "common/dependabot.yml.jte"));
@@ -215,6 +224,9 @@ public class MetadataController {
     }
 
     private TemplateManifestEntry entry(String path, String condition, String templateId) {
+        if (!templateId.endsWith(".jte") && !STATIC_PREVIEW_TEMPLATE_IDS.contains(templateId)) {
+            throw new IllegalStateException("Static template not registered in STATIC_PREVIEW_TEMPLATE_IDS: " + templateId);
+        }
         var e = new TemplateManifestEntry(path, templateId);
         if (condition != null) {
             e.condition(condition);

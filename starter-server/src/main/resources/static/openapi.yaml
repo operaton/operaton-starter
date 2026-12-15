@@ -39,20 +39,32 @@ paths:
         - name: groupId
           in: query
           required: true
+          description: Dot-separated Java identifiers (no Java keyword as a segment); also the base of the Java package
           schema:
             type: string
-            pattern: "^[a-zA-Z][a-zA-Z0-9.\\-]*$"
+            maxLength: 100
+            pattern: "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)*$"
         - name: artifactId
           in: query
           required: true
           schema:
             type: string
+            maxLength: 100
             pattern: "^[a-zA-Z][a-zA-Z0-9\\-]*$"
         - name: projectName
           in: query
           required: true
           schema:
             type: string
+            maxLength: 100
+            pattern: "^[A-Za-z0-9]([A-Za-z0-9 _.\\-]*[A-Za-z0-9_\\-])?$"
+        - name: version
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+            pattern: "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$"
+            default: 1.0.0-SNAPSHOT
         - name: javaVersion
           in: query
           schema:
@@ -362,22 +374,27 @@ components:
           description: Build system to use
         groupId:
           type: string
-          description: Maven Group ID (e.g. com.example)
-          pattern: "^[a-zA-Z][a-zA-Z0-9.\\-]*$"
+          description: Maven Group ID (e.g. com.example); dot-separated Java identifiers, no Java keyword as a segment, since it is also the base of the Java package
+          maxLength: 100
+          pattern: "^[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)*$"
           example: com.example
         artifactId:
           type: string
           description: Maven Artifact ID (e.g. my-process)
+          maxLength: 100
           pattern: "^[a-zA-Z][a-zA-Z0-9\\-]*$"
           example: my-process
         projectName:
           type: string
-          description: Human-readable project name
+          description: Human-readable project name (letters, digits, spaces, '.', '_' and '-'; no leading or trailing '.' or space)
+          maxLength: 100
+          pattern: "^[A-Za-z0-9]([A-Za-z0-9 _.\\-]*[A-Za-z0-9_\\-])?$"
           example: My Process
         version:
           type: string
           description: Project version used in pom.xml or build.gradle
-          pattern: "^\\S+$"
+          maxLength: 64
+          pattern: "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$"
           example: 1.0.0-SNAPSHOT
           default: 1.0.0-SNAPSHOT
         javaVersion:
