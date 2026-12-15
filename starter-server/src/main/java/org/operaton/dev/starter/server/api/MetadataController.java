@@ -213,7 +213,7 @@ public class MetadataController {
     private static GlobalOptions buildGlobalOptions() {  // intentionally static — no instance state needed
         var javaVersions = new GlobalOptionsJavaVersions();
         javaVersions.setOptions(List.of(17, 21, 25));
-        javaVersions.setDefault(17);
+        javaVersions.setDefault(21);
         var globalOptions = new GlobalOptions();
         globalOptions.setJavaVersions(javaVersions);
         return globalOptions;

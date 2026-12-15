@@ -74,7 +74,7 @@ public record ProjectConfig(
     public static final int PROJECT_NAME_MAX_LENGTH = 100;
 
     /** Default Java version used when not specified by the user. */
-    public static final int DEFAULT_JAVA_VERSION = 17;
+    public static final int DEFAULT_JAVA_VERSION = 21;
 
     /** Maximum number of extra dependencies; matches {@code maxItems} in {@code openapi.yaml}. */
     public static final int MAX_DEPENDENCIES = 30;

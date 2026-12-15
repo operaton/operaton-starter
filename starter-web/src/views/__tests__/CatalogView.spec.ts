@@ -207,6 +207,22 @@ describe('CatalogView author and last update toggle', () => {
   })
 })
 
+describe('CatalogView runtime facet', () => {
+  it('is offered for all examples but hidden for client SDKs (one per runtime)', async () => {
+    const all = await mountAt('/catalog')
+    expect(all.wrapper.find('[data-testid="facet-runtime"]').exists()).toBe(true)
+    const sdk = await mountAt('/catalog?kind=client-sdk')
+    expect(sdk.wrapper.find('[data-testid="facet-runtime"]').exists()).toBe(false)
+  })
+
+  it('drops a selected runtime when switching to client SDKs', async () => {
+    const { wrapper, router } = await mountAt('/catalog?runtime=Quarkus')
+    await wrapper.get('[data-testid="cat-client-sdk"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ kind: 'client-sdk' })
+  })
+})
+
 describe('CatalogView filters -> URL', () => {
   it('writes kind, facets and sort with router.replace (no history entries)', async () => {
     const { wrapper, router } = await mountAt('/catalog')

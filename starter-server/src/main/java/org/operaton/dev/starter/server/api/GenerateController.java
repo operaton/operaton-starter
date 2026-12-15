@@ -51,7 +51,7 @@ public class GenerateController {
             @RequestParam String projectName,
             @RequestParam(defaultValue = "PROCESS_APPLICATION") String projectType,
             @RequestParam(defaultValue = "MAVEN") String buildSystem,
-            @RequestParam(defaultValue = "17") Integer javaVersion,
+            @RequestParam(defaultValue = "21") Integer javaVersion,
             @RequestParam(required = false) String deploymentTarget,
             @RequestParam(defaultValue = "RENOVATE") String dependencyUpdater,
             @RequestParam(defaultValue = "false") boolean dockerCompose,

@@ -82,6 +82,8 @@ function cloneFilters(f: FilterState): FilterState {
 function pickKind(kind: ExampleKind | 'all') {
   const next = cloneFilters(filters.value)
   next.kind = kind
+  // The runtime facet is hidden for client SDKs: drop a stale selection so it cannot filter invisibly.
+  if (kind === 'client-sdk') next.runtime.clear()
   navigate(next)
 }
 function toggleFacet(facet: FacetKey, value: string) {
@@ -174,17 +176,20 @@ const FACETS_DEF: { key: FacetKey; param: string; legend: string }[] = [
   { key: 'bpmnConcepts', param: 'concept', legend: 'BPMN concept' }
 ]
 const facetOptions = computed<Facet[]>(() =>
-  FACETS_DEF.map((f) => ({
-    ...f,
-    options:
-      f.key === 'runtime'
-        ? runtimes.value
-        : f.key === 'buildSystem'
-          ? buildSystems.value
-          : f.key === 'integrations'
-            ? integrations.value
-            : bpmnConcepts.value
-  })).filter((f) => f.options.length > 0)
+  // Client SDKs have exactly one entry per runtime, so a runtime filter adds nothing there.
+  FACETS_DEF.filter((f) => !(f.key === 'runtime' && filters.value.kind === 'client-sdk'))
+    .map((f) => ({
+      ...f,
+      options:
+        f.key === 'runtime'
+          ? runtimes.value
+          : f.key === 'buildSystem'
+            ? buildSystems.value
+            : f.key === 'integrations'
+              ? integrations.value
+              : bpmnConcepts.value
+    }))
+    .filter((f) => f.options.length > 0)
 )
 function facetCount(facet: FacetKey, value: string): number {
   const probe = cloneFilters(filters.value)

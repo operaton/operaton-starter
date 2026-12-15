@@ -70,7 +70,7 @@ paths:
           schema:
             type: integer
             enum: [17, 21, 25]
-            default: 17
+            default: 21
         - name: deploymentTarget
           in: query
           schema:
@@ -401,7 +401,7 @@ components:
           type: integer
           description: Java version to target (17, 21, or 25)
           enum: [17, 21, 25]
-          default: 17
+          default: 21
         deploymentTarget:
           type: string
           enum: [TOMCAT, STANDALONE_ENGINE]
@@ -539,7 +539,7 @@ components:
             default:
               type: integer
               description: Default Java version
-              example: 17
+              example: 21
 
     TagCategory:
       type: string

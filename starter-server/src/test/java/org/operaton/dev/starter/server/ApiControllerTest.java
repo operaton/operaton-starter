@@ -57,6 +57,16 @@ class ApiControllerTest {
     }
 
     @Test
+    void metadata_and_generate_default_to_java_21() throws Exception {
+        var metadata = httpClient.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/metadata")).build(),
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, metadata.statusCode());
+        assertTrue(metadata.body().matches("(?s).*\"javaVersions\":\\{[^}]*\"default\":21.*"),
+            "metadata javaVersions default must be 21: " + metadata.body());
+    }
+
+    @Test
     void generate_endpoint_supports_query_parameters_for_ide_deep_links() throws Exception {
         var response = httpClient.send(
             HttpRequest.newBuilder(URI.create(
