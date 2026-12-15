@@ -46,7 +46,7 @@ async function main(): Promise<void> {
       'Build system: MAVEN | GRADLE_GROOVY | GRADLE_KOTLIN',
       'MAVEN'
     )
-    .option('--javaVersion <version>', 'Java version: 17 | 21 | 25', '17')
+    .option('--javaVersion <version>', 'Java version: 17 | 21 | 25', '21')
     .option('--deploymentTarget <target>', 'Deployment target: TOMCAT | STANDALONE_ENGINE')
     .option('--dependencyUpdater <updater>', 'Dependency updater: DEPENDABOT | RENOVATE', 'RENOVATE')
     .option('--dockerCompose', 'Include Docker Compose file', false)

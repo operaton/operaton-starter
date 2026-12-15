@@ -15,7 +15,7 @@ const DEFAULTS: ProjectConfig = {
   artifactId: 'my-process-app',
   projectName: 'My Process App',
   version: '1.0.0-SNAPSHOT',
-  javaVersion: 17,
+  javaVersion: 21,
   dependencyUpdater: undefined,
   dockerCompose: false,
   githubActions: false
