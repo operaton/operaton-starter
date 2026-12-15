@@ -7,6 +7,7 @@ import { useMetadata } from '@/composables/useMetadata'
 import { useExampleCounters } from '@/features/examples/useExampleCounters'
 import { useExampleDownload } from '@/features/examples/useExampleDownload'
 import ErrorBanner from '@/components/ErrorBanner.vue'
+import OperatonLogo from '@/components/OperatonLogo.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import CatalogCard from '@/features/marketplace/CatalogCard.vue'
 import TechLogo from '@/features/marketplace/TechLogo.vue'
@@ -22,7 +23,6 @@ import {
   rankEntries,
   countByKind,
   detailPathOf,
-  popularPills,
   mosaicLogos,
   connectorTags
 } from '@/features/marketplace/home/homeData'
@@ -44,7 +44,6 @@ const showSections = computed(() => !isLoading.value && !error.value && metadata
 const catalogEmpty = computed(() => showSections.value && !hasCatalog.value)
 
 const ranked = computed(() => rankEntries(entries.value, countsFor))
-const popular = computed(() => popularPills(ranked.value, 5))
 const mosaic = computed(() => mosaicLogos(entries.value, 12))
 const featuredConnectors = computed(() =>
   ranked.value
@@ -177,10 +176,8 @@ const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:o
         class="max-w-[1200px] mx-auto px-6 pt-8 pb-[64px] sm:pt-12 sm:pb-[72px] md:pt-16 flex flex-wrap gap-12 items-center"
       >
         <div class="flex-[1_1_560px] min-w-0 flex flex-col gap-[22px]">
-          <span
-            class="self-start text-[13px] font-semibold tracking-[0.04em] text-accent border border-accent/40 rounded-full px-3 py-1.5"
-            >The Operaton marketplace</span
-          >
+          <!-- the official wordmark, white on the ink hero (about 17:1 contrast) -->
+          <OperatonLogo class="self-start w-[88px] sm:w-[112px] lg:w-[136px] h-auto text-white" />
           <h1
             id="home-title"
             class="m-0 text-[34px] sm:text-[42px] lg:text-[50px] leading-[1.08] font-extrabold tracking-[-0.02em] break-words"
@@ -239,24 +236,6 @@ const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:o
               Search
             </button>
           </form>
-          <div v-if="popular.length" class="flex gap-2 flex-wrap items-center">
-            <span class="text-[13px] text-[#B4BDD9]">Popular:</span>
-            <template v-for="(p, i) in popular" :key="p.entry.sourceRepo + '/' + p.entry.id">
-              <RouterLink
-                v-if="p.path"
-                :to="p.path"
-                :class="[
-                  i >= 3 ? 'hidden sm:inline-flex' : 'inline-flex',
-                  'items-center gap-1.5 min-h-[40px] max-w-full text-[13px] font-medium text-[#E6EAF5] no-underline bg-white/[.08] border border-white/[.16] rounded-full pl-2 pr-3 py-1.5 hover:bg-white/[.16] focus-visible:outline-accent',
-                  focusRing
-                ]"
-                data-testid="popular-pill"
-              >
-                <TechLogo :icon="p.logo" :size="14" mono decorative />
-                <span class="truncate">{{ p.entry.title }}</span>
-              </RouterLink>
-            </template>
-          </div>
         </div>
         <div
           v-if="mosaic.length"

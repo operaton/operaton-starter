@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
-import { ref } from 'vue'
-import type { Metadata, ProjectConfig } from '@/generated/types'
+import type { Ref } from 'vue'
+import type { Example, Metadata, ProblemDetail, ProjectConfig } from '@/generated/types'
+import { useProjectTray, trayItemFor } from '@/features/marketplace/useProjectTray'
 
 const generateProjectMock = vi.fn()
 
@@ -11,37 +12,49 @@ vi.mock('@/generated/api', () => ({
   previewTemplate: vi.fn().mockResolvedValue(null)
 }))
 
-vi.mock('@/composables/useMetadata', () => ({
-  useMetadata: () => ({
-    data: ref({
-      projectTypes: [
-        {
-          id: 'PROCESS_APPLICATION',
-          displayName: 'Process Application',
-          description: 'Embedded engine in Spring Boot',
-          templateManifest: []
-        },
-        {
-          id: 'PROCESS_ARCHIVE',
-          displayName: 'Process Archive',
-          description: 'Deployed to a shared engine',
-          templateManifest: []
-        },
-        {
-          id: 'DMN_PROJECT',
-          displayName: 'DMN Project',
-          description: 'Decision tables only',
-          templateManifest: []
-        }
-      ],
-      buildSystems: [],
-      globalOptions: { javaVersions: { options: [17, 21, 25], default: 17 } },
-      examples: []
-    } as unknown as Metadata),
-    isLoading: ref(false),
-    error: ref(null)
-  })
+const metadataState = vi.hoisted(() => ({
+  examples: null as unknown,
+  isLoading: null as unknown,
+  error: null as unknown,
+  reload: null as unknown
 }))
+
+vi.mock('@/composables/useMetadata', async () => {
+  const { ref } = await import('vue')
+  const data = ref({
+    projectTypes: [
+      {
+        id: 'PROCESS_APPLICATION',
+        displayName: 'Process Application',
+        description: 'Embedded engine in Spring Boot',
+        templateManifest: []
+      },
+      {
+        id: 'PROCESS_ARCHIVE',
+        displayName: 'Process Archive',
+        description: 'Deployed to a shared engine',
+        templateManifest: []
+      },
+      {
+        id: 'DMN_PROJECT',
+        displayName: 'DMN Project',
+        description: 'Decision tables only',
+        templateManifest: []
+      }
+    ],
+    buildSystems: [],
+    globalOptions: { javaVersions: { options: [17, 21, 25], default: 17 } },
+    examples: []
+  } as unknown as Metadata | null)
+  const isLoading = ref(false)
+  const error = ref<unknown>(null)
+  const reload = vi.fn()
+  metadataState.examples = data
+  metadataState.isLoading = isLoading
+  metadataState.error = error
+  metadataState.reload = reload
+  return { useMetadata: () => ({ data, isLoading, error, reload }) }
+})
 
 import ConfigureView from '../ConfigureView.vue'
 
@@ -50,7 +63,8 @@ async function mountAt(url: string) {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div/>' } },
-      { path: '/configure', component: ConfigureView }
+      { path: '/configure', component: ConfigureView },
+      { path: '/catalog', component: { template: '<div/>' } }
     ]
   })
   await router.push(url)
@@ -100,7 +114,21 @@ const ui = {
   }
 }
 
+const meta = () => metadataState.examples as Ref<Metadata | null>
+const metaLoading = () => metadataState.isLoading as Ref<boolean>
+const metaError = () => metadataState.error as Ref<ProblemDetail | null>
+let baseMetadata: Metadata | null = null
+function setCatalog(examples: Example[] | null) {
+  if (!baseMetadata) baseMetadata = meta().value
+  meta().value = examples === null ? null : { ...baseMetadata!, examples }
+}
+
 beforeEach(() => {
+  if (baseMetadata) meta().value = { ...baseMetadata, examples: [] }
+  metaLoading().value = false
+  metaError().value = null
+  localStorage.clear()
+  useProjectTray().clear()
   generateProjectMock.mockReset()
   generateProjectMock.mockResolvedValue(new Blob(['zip']))
   vi.stubGlobal(
@@ -353,6 +381,196 @@ describe('ConfigureView markup contract', () => {
     // the help header is rendered once (it was duplicated, giving two elements with one id)
     expect(wrapper.text().split('About the project types').length - 1).toBe(1)
     expect(wrapper.findAll('#projectType-help')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})
+
+const amqp: Example = {
+  id: 'amqp',
+  title: 'AMQP connector',
+  kind: 'connector',
+  path: 'amqp',
+  shortDescription: 'Send and receive AMQP messages',
+  sourceRepo: 'kthoms/ext',
+  coordinates: [
+    { type: 'maven', name: 'io.github.kthoms:amqp-connector', version: '0.1.0' },
+    {
+      type: 'maven',
+      name: 'io.github.kthoms:amqp-connector-spring-boot-starter',
+      label: 'Spring Boot starter',
+      version: '0.1.0'
+    }
+  ]
+}
+const metrics: Example = {
+  id: 'metrics',
+  title: 'Metrics plugin',
+  kind: 'plugin',
+  path: 'metrics',
+  shortDescription: 'Engine metrics',
+  sourceRepo: 'kthoms/ext',
+  coordinates: [{ type: 'maven', name: 'org.x:metrics-plugin' }]
+}
+const sample: Example = {
+  id: 'sample',
+  title: 'Sample',
+  kind: 'example',
+  path: 'sample',
+  shortDescription: 'An example',
+  sourceRepo: 'kthoms/ext'
+}
+
+describe('ConfigureView Extensions section', () => {
+  const section = (w: VueWrapper) => w.get('[data-testid="extensions-section"]')
+
+  it('sits between Build and Extras with the card styling of its siblings', async () => {
+    const { wrapper } = await mountAt('/configure')
+    const headings = wrapper.findAll('form h2').map((h) => h.text())
+    expect(headings).toEqual(['Project type', 'Identity', 'Build', 'Extensions', 'Extras'])
+    expect(section(wrapper).classes()).toEqual(
+      expect.arrayContaining(['bg-white', 'border', 'border-line', 'rounded-[14px]'])
+    )
+    wrapper.unmount()
+  })
+
+  it('shows the empty state with a link to the marketplace', async () => {
+    setCatalog([amqp])
+    const { wrapper } = await mountAt('/configure')
+    const empty = section(wrapper).get('[data-testid="extensions-empty"]')
+    expect(empty.text()).toContain('No extensions added')
+    expect(empty.get('a').attributes('href')).toBe('/catalog')
+    wrapper.unmount()
+  })
+
+  it('adds an extension with the keyboard and sends its dependency for the project type', async () => {
+    setCatalog([amqp, metrics, sample])
+    const { wrapper, router } = await mountAt('/configure')
+    const input = section(wrapper).get('input[role="combobox"]')
+    expect(input.attributes('aria-expanded')).toBe('false')
+    await input.trigger('focus')
+    expect(input.attributes('aria-expanded')).toBe('true')
+    const listbox = section(wrapper).get(`#${input.attributes('aria-controls')}`)
+    expect(listbox.attributes('role')).toBe('listbox')
+    // examples are not offered
+    expect(listbox.findAll('[role="option"]').map((o) => o.text())).toEqual([
+      expect.stringContaining('AMQP connector'),
+      expect.stringContaining('Metrics plugin')
+    ])
+    await input.setValue('amqp')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    const active = input.attributes('aria-activedescendant')!
+    expect(wrapper.get(`#${active}`).attributes('aria-selected')).toBe('true')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    // Enter adds, it never submits the form
+    expect(generateProjectMock).not.toHaveBeenCalled()
+    const items = section(wrapper).findAll('[data-testid="extension-item"]')
+    expect(items).toHaveLength(1)
+    expect(items[0]!.text()).toContain('AMQP connector')
+    expect(items[0]!.get('[data-testid="extension-artifact"]').text()).toBe(
+      'amqp-connector-spring-boot-starter'
+    )
+    expect(router.currentRoute.value.query.extensions).toEqual(['kthoms/ext/amqp'])
+
+    await ui.submit(wrapper)
+    expect(generateProjectMock.mock.calls[0][0].dependencies).toEqual([
+      'io.github.kthoms:amqp-connector-spring-boot-starter:0.1.0'
+    ])
+    wrapper.unmount()
+  })
+
+  it('changing the project type updates the chosen artifact and the request', async () => {
+    setCatalog([amqp])
+    useProjectTray().add(trayItemFor(amqp))
+    const { wrapper } = await mountAt('/configure')
+    await ui.type(wrapper, 'PROCESS_ARCHIVE')
+    await ui.deployment(wrapper, 'TOMCAT')
+    expect(section(wrapper).get('[data-testid="extension-artifact"]').text()).toBe('amqp-connector')
+    await ui.submit(wrapper)
+    expect(generateProjectMock.mock.calls[0][0].dependencies).toEqual([
+      'io.github.kthoms:amqp-connector:0.1.0'
+    ])
+    wrapper.unmount()
+  })
+
+  it('keeps an item without a version visible with a note and does not send it', async () => {
+    setCatalog([amqp, metrics])
+    useProjectTray().add(trayItemFor(metrics))
+    const { wrapper } = await mountAt('/configure')
+    expect(section(wrapper).get('[data-testid="extension-note"]').text()).toBe(
+      'no version in the catalog — add it to your build by hand'
+    )
+    await ui.submit(wrapper)
+    expect('dependencies' in generateProjectMock.mock.calls[0][0]).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('removes an extension with an accessible × button', async () => {
+    setCatalog([amqp])
+    useProjectTray().add(trayItemFor(amqp))
+    const { wrapper, router } = await mountAt('/configure')
+    const remove = section(wrapper).get('button[aria-label="Remove AMQP connector"]')
+    expect(remove.classes()).toEqual(expect.arrayContaining(['w-10', 'h-10']))
+    await remove.trigger('click')
+    await flushPromises()
+    expect(section(wrapper).find('[data-testid="extension-item"]').exists()).toBe(false)
+    expect(useProjectTray().items.value).toEqual([])
+    expect(router.currentRoute.value.query.extensions).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('escape closes the list; no match shows a message', async () => {
+    setCatalog([amqp])
+    const { wrapper } = await mountAt('/configure')
+    const input = section(wrapper).get('input[role="combobox"]')
+    await input.setValue('zzz')
+    expect(section(wrapper).get('[data-testid="extension-no-match"]').text()).toContain('zzz')
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(input.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('opens a shared link with exactly its extensions', async () => {
+    setCatalog([amqp, metrics])
+    useProjectTray().add(trayItemFor(metrics))
+    const { wrapper } = await mountAt('/configure?extensions=kthoms/ext/amqp')
+    const items = section(wrapper).findAll('[data-testid="extension-item"]')
+    expect(items.map((i) => i.text())).toEqual([expect.stringContaining('AMQP connector')])
+    wrapper.unmount()
+  })
+
+  it('shows a busy state while the catalog loads', async () => {
+    setCatalog(null)
+    metaLoading().value = true
+    const { wrapper } = await mountAt('/configure')
+    expect(section(wrapper).get('[data-testid="extensions-loading"]').attributes('aria-busy')).toBe(
+      'true'
+    )
+    expect(section(wrapper).find('input[role="combobox"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows the Problem Details once, on the page, and a retry in the section', async () => {
+    setCatalog(null)
+    metaError().value = { type: 'about:blank', title: 'Catalog unavailable', status: 503 }
+    useProjectTray().add(trayItemFor(amqp))
+    const { wrapper } = await mountAt('/configure')
+    // the page-level banner carries the title; the section must not repeat it
+    expect(wrapper.text().split('Catalog unavailable').length - 1).toBe(1)
+    expect(section(wrapper).text()).not.toContain('Catalog unavailable')
+    expect(section(wrapper).get('[data-testid="extensions-catalog-error"]').text()).toContain(
+      "extensions can't be added"
+    )
+    await section(wrapper).get('[data-testid="extensions-retry"]').trigger('click')
+    expect(metadataState.reload).toHaveBeenCalled()
+    // the tray item stays listed, and generating is blocked instead of silently dropping it
+    expect(section(wrapper).get('[data-testid="extension-item"]').text()).toContain(
+      'AMQP connector'
+    )
+    expect(section(wrapper).get('[data-testid="extensions-error"]').text()).toContain(
+      'catalog is not available'
+    )
+    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 })

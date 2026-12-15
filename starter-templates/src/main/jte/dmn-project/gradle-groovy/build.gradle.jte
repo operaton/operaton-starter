@@ -33,7 +33,9 @@ dependencyManagement {
 dependencies {
     implementation 'org.operaton.bpm.springboot:operaton-bpm-spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-web'
-    runtimeOnly 'com.h2database:h2'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    runtimeOnly 'com.h2database:h2'@for(var dependency : config.dependencies())
+    implementation '${dependency.groupId()}:${dependency.artifactId()}:${dependency.version()}'@endfor
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.operaton.bpm:operaton-bpm-junit5'
 }

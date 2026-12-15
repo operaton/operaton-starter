@@ -1,8 +1,9 @@
 import { ref, computed, type Ref, type ComputedRef } from 'vue'
-import type { Coordinate, Example } from '@/generated/types'
+import type { Coordinate, Example, ProjectConfig } from '@/generated/types'
 import { gradleSnippet, mavenDependencySnippet } from '@/features/examples/installSnippet'
 import { stripNulls } from '@/generated/api'
-import { logoForEntry } from './techLogos'
+import { logoForEntry, type TechIcon } from './techLogos'
+import { isEmojiIcon } from './cardFormat'
 
 const STORAGE_KEY = 'operaton-starter.tray'
 
@@ -99,6 +100,17 @@ export function trayItemFor(example: Example): TrayItem {
   }
 }
 
+/**
+ * The tile picture of a tray item: the entry's technology logo, else its emoji icon, else nothing
+ * (the caller shows initials). `entry` undefined: not in the current catalog.
+ */
+export function trayTile(entry: Example | undefined): { logo?: TechIcon; emoji?: string } {
+  if (!entry) return {}
+  const logo = logoForEntry(entry)
+  if (logo) return { logo }
+  return isEmojiIcon(entry.icon) ? { emoji: entry.icon } : {}
+}
+
 export type ResolvedStatus = 'ok' | 'missing' | 'no-maven' | 'unresolved'
 
 /** A stored tray item resolved against the CURRENT catalog. */
@@ -158,6 +170,123 @@ export function resolveTrayItems(items: TrayItem[], catalog: Example[] | null): 
   })
 }
 
+export type GeneratorProjectType = ProjectConfig['projectType']
+
+/** Same pattern as ProjectConfig.dependencies in openapi.yaml; the server validates again. */
+export const DEPENDENCY_RE = /^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$/
+
+/** Project types whose generated build is a Spring Boot application. */
+const SPRING_BOOT_TYPES: ReadonlySet<GeneratorProjectType> = new Set([
+  'PROCESS_APPLICATION',
+  'DMN_PROJECT'
+])
+
+function artifactIdOf(c: Coordinate): string | null {
+  const parts = c.name.split(':')
+  return parts.length === 2 && parts[0] && parts[1] ? parts[1] : null
+}
+
+/**
+ * A Maven coordinate is a Spring Boot starter by its artifactId suffix, or by a catalog label that
+ * is exactly "Spring Boot starter" (a label that merely mentions Spring Boot does not count).
+ */
+export function isSpringBootStarter(c: Coordinate): boolean {
+  const artifactId = artifactIdOf(c)
+  return (
+    (artifactId !== null && artifactId.endsWith('-spring-boot-starter')) ||
+    (c.label !== undefined && c.label.trim().toLowerCase() === 'spring boot starter')
+  )
+}
+
+/**
+ * The dependency an entry contributes to a generated project of `projectType`.
+ * ok: send `gav`; no-version: the catalog has no version, so it can't be generated;
+ * starter-only: a process archive can't use a Spring Boot starter and there is no plain artifact;
+ * invalid-coordinate: the catalog name is not groupId:artifactId (or the GAV fails the API pattern);
+ * no-maven: the entry has no Maven coordinate at all.
+ */
+export type DependencyChoice =
+  | { status: 'ok'; coordinate: Coordinate; artifactId: string; gav: string }
+  | { status: 'no-version'; coordinate: Coordinate; artifactId: string }
+  | { status: 'starter-only'; coordinate: Coordinate; artifactId: string }
+  | { status: 'invalid-coordinate'; coordinate: Coordinate }
+  | { status: 'no-maven' }
+
+/** Same rule as dependencyFor, on an entry's Maven coordinates. */
+export function dependencyForCoordinates(
+  coordinates: Coordinate[],
+  projectType: GeneratorProjectType
+): DependencyChoice {
+  const maven = coordinates.filter((c) => c.type === 'maven')
+  if (maven.length === 0) return { status: 'no-maven' }
+  const starter = maven.find(isSpringBootStarter)
+  const plain = maven.find((c) => !isSpringBootStarter(c))
+  let chosen: Coordinate
+  if (SPRING_BOOT_TYPES.has(projectType)) {
+    chosen = starter ?? maven[0]!
+  } else if (plain) {
+    chosen = plain
+  } else {
+    const only = maven[0]!
+    const artifactId = artifactIdOf(only)
+    return artifactId === null
+      ? { status: 'invalid-coordinate', coordinate: only }
+      : { status: 'starter-only', coordinate: only, artifactId }
+  }
+  const artifactId = artifactIdOf(chosen)
+  if (artifactId === null) return { status: 'invalid-coordinate', coordinate: chosen }
+  if (!chosen.version) return { status: 'no-version', coordinate: chosen, artifactId }
+  const gav = `${chosen.name}:${chosen.version}`
+  if (!DEPENDENCY_RE.test(gav)) return { status: 'invalid-coordinate', coordinate: chosen }
+  return { status: 'ok', coordinate: chosen, artifactId, gav }
+}
+
+/**
+ * Which Maven coordinate of a catalog entry a generated project gets: Spring Boot project types
+ * (PROCESS_APPLICATION, DMN_PROJECT) take the Spring Boot starter when there is one, else the
+ * plain artifact; PROCESS_ARCHIVE takes the plain (non-starter) artifact.
+ */
+export function dependencyFor(entry: Example, projectType: GeneratorProjectType): DependencyChoice {
+  return dependencyForCoordinates(mavenCoordinates(entry), projectType)
+}
+
+/** A tray item as the generator sees it for the current project type. */
+export interface TrayDependency {
+  key: string
+  title: string
+  logoSlug?: string
+  /** ok: sent as `gav`; every other status is shown and NOT sent */
+  status: Exclude<ResolvedStatus, 'ok'> | DependencyChoice['status']
+  /** the chosen artifactId, when one could be chosen */
+  artifactId?: string
+  gav?: string
+}
+
+export function trayDependencies(
+  resolved: ResolvedTrayItem[],
+  projectType: GeneratorProjectType
+): TrayDependency[] {
+  return resolved.map((item): TrayDependency => {
+    const base = {
+      key: item.key,
+      title: item.title,
+      ...(item.logoSlug ? { logoSlug: item.logoSlug } : {})
+    }
+    if (item.status !== 'ok') return { ...base, status: item.status }
+    const choice = dependencyForCoordinates(item.coordinates, projectType)
+    switch (choice.status) {
+      case 'ok':
+        return { ...base, status: 'ok', artifactId: choice.artifactId, gav: choice.gav }
+      case 'no-version':
+      case 'starter-only':
+        return { ...base, status: choice.status, artifactId: choice.artifactId }
+      case 'invalid-coordinate':
+      case 'no-maven':
+        return { ...base, status: choice.status }
+    }
+  })
+}
+
 export function useProjectTray(): {
   items: Ref<TrayItem[]>
   count: ComputedRef<number>
@@ -165,6 +294,12 @@ export function useProjectTray(): {
   remove: (key: string) => void
   has: (key: string) => boolean
   clear: () => void
+  /**
+   * Sets the tray to exactly `keys` (a shared generator link). Entries found in `catalog` get their
+   * current title and coordinates; others keep an existing snapshot, or show the key as title and
+   * resolve as missing/unresolved, so nothing from the link disappears silently.
+   */
+  replaceWith: (keys: string[], catalog: Example[] | null) => void
   /** Snippets of the items that resolve in `catalog`; others are excluded. */
   snippetsFor: (buildSystem: TrayBuildSystem, catalog: Example[] | null) => string
 } {
@@ -191,6 +326,21 @@ export function useProjectTray(): {
     write()
   }
 
+  function replaceWith(keys: string[], catalog: Example[] | null): void {
+    const byKey = new Map<string, Example>()
+    for (const e of catalog ?? []) {
+      if (e.sourceRepo) byKey.set(trayKey(e), e)
+    }
+    const next = [...new Set(keys)].map((key): TrayItem => {
+      const entry = byKey.get(key)
+      if (entry) return trayItemFor(entry)
+      const existing = items.value.find((i) => i.key === key)
+      return existing ?? { key, title: key, coordinates: [] }
+    })
+    items.value = next
+    write()
+  }
+
   function snippetsFor(buildSystem: TrayBuildSystem, catalog: Example[] | null): string {
     const coords = resolveTrayItems(items.value, catalog).flatMap((i) => i.coordinates)
     switch (buildSystem) {
@@ -203,5 +353,14 @@ export function useProjectTray(): {
     }
   }
 
-  return { items, count: computed(() => items.value.length), add, remove, has, clear, snippetsFor }
+  return {
+    items,
+    count: computed(() => items.value.length),
+    add,
+    remove,
+    has,
+    clear,
+    replaceWith,
+    snippetsFor
+  }
 }

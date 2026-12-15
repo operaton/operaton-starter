@@ -24,6 +24,8 @@ export interface ProjectConfig {
   dependencyUpdater?: 'NONE' | 'DEPENDABOT' | 'RENOVATE'
   dockerCompose?: boolean
   githubActions?: boolean
+  /** extra Maven dependencies as groupId:artifactId:version */
+  dependencies?: string[]
 }
 
 export interface Author {

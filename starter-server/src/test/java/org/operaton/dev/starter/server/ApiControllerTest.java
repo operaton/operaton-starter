@@ -1,11 +1,17 @@
 package org.operaton.dev.starter.server;
 
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
@@ -71,5 +77,117 @@ class ApiControllerTest {
         assertEquals("attachment; filename=\"my-process.zip\"",
             response.headers().firstValue("content-disposition").orElseThrow());
         assertTrue(response.body().length > 0);
+    }
+
+    private static final String AMQP_STARTER =
+        "io.github.kthoms.operaton.connector.amqp:amqp-connector-spring-boot-starter:0.1.0";
+    private static final String MAIL_STARTER =
+        "io.github.kthoms.operaton.connector.mail:mail-connector-spring-boot-starter:0.2.0";
+
+    @Test
+    void generate_get_adds_repeated_dependencies_to_the_build_file() throws Exception {
+        var response = httpClient.send(
+            HttpRequest.newBuilder(URI.create(
+                    "http://localhost:" + port +
+                        "/api/v1/generate?groupId=com.example&artifactId=my-process" +
+                        "&projectName=My%20Process&buildSystem=MAVEN" +
+                        "&dependencies=" + AMQP_STARTER + "&dependencies=" + MAIL_STARTER))
+                .build(),
+            HttpResponse.BodyHandlers.ofByteArray()
+        );
+
+        assertEquals(200, response.statusCode());
+        String pom = entryEndingWith(response.body(), "pom.xml");
+        assertDependency(pom, "io.github.kthoms.operaton.connector.amqp",
+            "amqp-connector-spring-boot-starter", "0.1.0");
+        assertDependency(pom, "io.github.kthoms.operaton.connector.mail",
+            "mail-connector-spring-boot-starter", "0.2.0");
+    }
+
+    @Test
+    void generate_post_adds_dependencies_to_the_gradle_build_file() throws Exception {
+        var response = postGenerate("""
+            {"projectType":"PROCESS_APPLICATION","buildSystem":"GRADLE_KOTLIN",
+             "groupId":"com.example","artifactId":"my-process","projectName":"My Process",
+             "dependencies":["%s"]}""".formatted(AMQP_STARTER));
+
+        assertEquals(200, response.statusCode());
+        String build = new String(entryBytes(response.body(), "build.gradle.kts"), StandardCharsets.UTF_8);
+        assertTrue(build.contains("implementation(\"" + AMQP_STARTER + "\")"), build);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "io.example:no-version",
+        "io.example:a:1.0:extra",
+        "io.example:a:1.0</version><x>",
+        "io.example:a:1.0\\\" + evil",
+        "io.example:a:1.+",
+        "org.operaton.bpm.springboot:operaton-bpm-spring-boot-starter-webapp:1.0.0"
+    })
+    void generate_post_rejects_malformed_dependencies(String dependency) throws Exception {
+        var response = postGenerate("""
+            {"projectType":"PROCESS_APPLICATION","buildSystem":"MAVEN",
+             "groupId":"com.example","artifactId":"my-process","projectName":"My Process",
+             "dependencies":["%s"]}""".formatted(dependency));
+
+        assertEquals(400, response.statusCode());
+    }
+
+    @Test
+    void generate_get_rejects_malformed_dependency() throws Exception {
+        var response = httpClient.send(
+            HttpRequest.newBuilder(URI.create(
+                    "http://localhost:" + port +
+                        "/api/v1/generate?groupId=com.example&artifactId=my-process" +
+                        "&projectName=My%20Process&dependencies=io.example:no-version"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+
+        assertEquals(400, response.statusCode());
+        assertTrue(response.body().contains("io.example:no-version"), response.body());
+    }
+
+    @Test
+    void generate_post_rejects_one_artifact_in_two_versions() throws Exception {
+        var response = postGenerate("""
+            {"projectType":"PROCESS_APPLICATION","buildSystem":"MAVEN",
+             "groupId":"com.example","artifactId":"my-process","projectName":"My Process",
+             "dependencies":["io.example:a:1.0","io.example:a:2.0"]}""");
+
+        assertEquals(400, response.statusCode());
+    }
+
+    private HttpResponse<byte[]> postGenerate(String json) throws Exception {
+        return httpClient.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/generate"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build(),
+            HttpResponse.BodyHandlers.ofByteArray()
+        );
+    }
+
+    private static void assertDependency(String pom, String groupId, String artifactId, String version) {
+        String compact = pom.replaceAll("\\s+", "");
+        assertTrue(compact.contains("<dependency><groupId>" + groupId + "</groupId><artifactId>"
+                + artifactId + "</artifactId><version>" + version + "</version></dependency>"),
+            pom);
+    }
+
+    private static String entryEndingWith(byte[] zip, String suffix) throws Exception {
+        return new String(entryBytes(zip, suffix), StandardCharsets.UTF_8);
+    }
+
+    private static byte[] entryBytes(byte[] zip, String suffix) throws Exception {
+        try (var in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                if (e.getName().equals(suffix) || e.getName().endsWith("/" + suffix)) {
+                    return in.readAllBytes();
+                }
+            }
+        }
+        throw new AssertionError("No ZIP entry ending with " + suffix);
     }
 }

@@ -24,8 +24,10 @@ const props = withDefaults(
   defineProps<{
     example: Example
     downloadStatus?: DownloadStatus
+    /** show the author and "updated …" line (the gallery toggles it; hidden by default) */
+    showDetails?: boolean
   }>(),
-  { downloadStatus: () => ({ state: 'idle' }) }
+  { downloadStatus: () => ({ state: 'idle' }), showDetails: false }
 )
 const emit = defineEmits<{
   download: []
@@ -284,7 +286,7 @@ const toggleCta = `${ctaClasses} border border-primary bg-white text-primary hov
       </div>
 
       <div
-        v-if="authorLine"
+        v-if="showDetails && authorLine"
         class="flex items-center gap-2 text-xs text-body2"
         data-testid="author-line"
       >

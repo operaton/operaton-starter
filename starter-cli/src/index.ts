@@ -38,7 +38,7 @@ async function main(): Promise<void> {
     .requiredOption('--projectName <name>', 'Human-readable project name')
     .requiredOption(
       '--projectType <type>',
-      'Project type: PROCESS_APPLICATION | PROCESS_ARCHIVE',
+      'Project type: PROCESS_APPLICATION | PROCESS_ARCHIVE | DMN_PROJECT',
       'PROCESS_APPLICATION'
     )
     .requiredOption(
@@ -51,6 +51,12 @@ async function main(): Promise<void> {
     .option('--dependencyUpdater <updater>', 'Dependency updater: DEPENDABOT | RENOVATE', 'RENOVATE')
     .option('--dockerCompose', 'Include Docker Compose file', false)
     .option('--githubActions <enabled>', 'Include GitHub Actions CI skeleton: true | false', 'true')
+    .option(
+      '--dependencies <groupId:artifactId:version>',
+      'Extra Maven dependency, e.g. an Operaton connector (repeatable)',
+      (value: string, previous: string[]) => [...previous, value],
+      [] as string[]
+    )
     .option('--output <dir>', 'Extract ZIP into this directory (created if absent)')
     .option('--extract', 'Extract ZIP into ./{artifactId}/ in the current directory')
 
@@ -66,12 +72,13 @@ async function main(): Promise<void> {
     dependencyUpdater: string
     dockerCompose: boolean
     githubActions: string
+    dependencies: string[]
     output?: string
     extract?: boolean
   }>()
 
   // Validate enum values
-  const validProjectTypes = ['PROCESS_APPLICATION', 'PROCESS_ARCHIVE']
+  const validProjectTypes = ['PROCESS_APPLICATION', 'PROCESS_ARCHIVE', 'DMN_PROJECT']
   const validBuildSystems = ['MAVEN', 'GRADLE_GROOVY', 'GRADLE_KOTLIN']
   const validDeploymentTargets = ['TOMCAT', 'STANDALONE_ENGINE']
   const validUpdaters = ['DEPENDABOT', 'RENOVATE']
@@ -91,6 +98,13 @@ async function main(): Promise<void> {
   if (!['true', 'false'].includes(opts.githubActions)) {
     fatal('--githubActions must be true or false')
   }
+  // same pattern as ProjectConfig.dependencies in openapi.yaml; the server validates again
+  const DEPENDENCY_RE = /^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$/
+  for (const dependency of opts.dependencies) {
+    if (!DEPENDENCY_RE.test(dependency)) {
+      fatal(`--dependencies must be groupId:artifactId:version, got: ${dependency}`)
+    }
+  }
 
   const config: ProjectConfig = {
     projectType: opts.projectType as ProjectConfig['projectType'],
@@ -102,7 +116,8 @@ async function main(): Promise<void> {
     deploymentTarget: opts.deploymentTarget as ProjectConfig['deploymentTarget'],
     dependencyUpdater: opts.dependencyUpdater as ProjectConfig['dependencyUpdater'],
     dockerCompose: opts.dockerCompose,
-    githubActions: opts.githubActions === 'true'
+    githubActions: opts.githubActions === 'true',
+    ...(opts.dependencies.length > 0 ? { dependencies: opts.dependencies } : {})
   }
 
   const isPiped = !process.stdout.isTTY

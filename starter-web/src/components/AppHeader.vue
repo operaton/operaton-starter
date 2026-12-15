@@ -17,8 +17,8 @@ const routeQ = computed(() => {
 })
 const query = ref(routeQ.value)
 watch(routeQ, (q) => (query.value = q))
-const examplesActive = computed(() => inCatalog.value && route.query.kind === 'example')
-const marketplaceActive = computed(() => inCatalog.value && !examplesActive.value)
+// examples are one category of the marketplace, so every catalog page marks it active
+const marketplaceActive = inCatalog
 
 const navBase =
   'inline-flex items-center min-h-[40px] px-3 rounded-lg text-sm no-underline transition-colors'
@@ -64,12 +64,6 @@ async function submitSearch() {
             :class="[navBase, marketplaceActive ? navActive : navIdle]"
             :aria-current="marketplaceActive ? 'page' : undefined"
             >Marketplace</RouterLink
-          >
-          <RouterLink
-            :to="{ path: '/catalog', query: { kind: 'example' } }"
-            :class="[navBase, examplesActive ? navActive : navIdle]"
-            :aria-current="examplesActive ? 'page' : undefined"
-            >Examples</RouterLink
           >
           <a
             href="https://docs.operaton.org"

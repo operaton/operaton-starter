@@ -29,7 +29,11 @@ repositories {
 }
 
 dependencies {
-    compileOnly("org.operaton.bpm:operaton-engine:${config.effectiveOperatonVersion()}")
+@if(tomcat)
+    // providedCompile keeps the engine out of the WAR, also when an extension pulls it in transitively
+    providedCompile("org.operaton.bpm:operaton-engine:${config.effectiveOperatonVersion()}")@else
+    compileOnly("org.operaton.bpm:operaton-engine:${config.effectiveOperatonVersion()}")@endif@for(var dependency : config.dependencies())
+    implementation("${dependency.groupId()}:${dependency.artifactId()}:${dependency.version()}")@endfor
 }
 
 tasks.withType<Test> {

@@ -50,13 +50,22 @@ public class PreviewController {
             return ResponseEntity.badRequest().build();
         }
 
+        boolean jteTemplate = request.templateId().endsWith(".jte");
+        if (jteTemplate && request.config() == null) {
+            return ResponseEntity.badRequest().build();
+        }
+        // Mapped outside the catch-all below: an invalid config (bad dependency coordinate,
+        // conflicting versions, missing field) is a client error that GlobalExceptionHandler
+        // turns into a 400 Problem Details, not a 500.
+        var domainConfig = jteTemplate
+                ? mapper.toDomain(request.config()).withGeneratorDefaults(
+                        properties.defaults().operatonVersion(),
+                        properties.defaults().mavenRegistry())
+                : null;
+
         String content;
         try {
-            if (request.templateId().endsWith(".jte")) {
-                var domainConfig = mapper.toDomain(request.config()).withGeneratorDefaults(
-                        properties.defaults().operatonVersion(),
-                        properties.defaults().mavenRegistry()
-                );
+            if (jteTemplate) {
                 content = engine.renderSingleTemplate(request.templateId(), domainConfig);
             } else {
                 // Plain static resource (e.g. banner.txt)

@@ -5,7 +5,6 @@ import {
   countByKind,
   detailPathOf,
   mosaicLogos,
-  popularPills,
   rankEntries
 } from '../home/homeData'
 
@@ -49,27 +48,6 @@ describe('detailPathOf', () => {
   it('builds the catalog detail path, or null without a repo', () => {
     expect(detailPathOf(ex('kafka'))).toBe('/catalog/op/ext/kafka')
     expect(detailPathOf(ex('kafka', { sourceRepo: undefined }))).toBeNull()
-  })
-})
-
-describe('popularPills', () => {
-  it('skips entries without a logo, dedupes by logo and respects the limit', () => {
-    const ranked = [
-      ex('kafka'),
-      ex('no-logo-here-xyz'),
-      ex('kafka-two', { integrations: ['kafka'] }),
-      ex('s3'),
-      ex('redis'),
-      ex('mongodb')
-    ]
-    const pills = popularPills(ranked, 3)
-    expect(pills.map((p) => p.entry.id)).toEqual(['kafka', 's3', 'redis'])
-    expect(pills).toHaveLength(3)
-    expect(new Set(pills.map((p) => p.logo.slug)).size).toBe(3)
-    expect(pills[0]!.path).toBe('/catalog/op/ext/kafka')
-  })
-  it('is empty for an empty list', () => {
-    expect(popularPills([])).toEqual([])
   })
 })
 

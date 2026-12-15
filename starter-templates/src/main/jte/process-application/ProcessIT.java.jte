@@ -2,7 +2,7 @@
 @param ProjectConfig config
 package ${config.javaPackage()};
 
-import com.example.my_process_app.delegate.SkeletonDelegate;
+import ${config.javaPackage()}.delegate.SkeletonDelegate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * End-to-end integration test: deploys the skeleton BPMN process and executes it.
  * Passes on first run without any modification.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class ProcessIT {
 
     @RegisterExtension

@@ -23,26 +23,6 @@ export function detailPathOf(entry: Example): string | null {
   return parts ? `/catalog/${parts[0]}/${parts[1]}/${entry.id}` : null
 }
 
-export interface PopularPill {
-  entry: Example
-  logo: TechIcon
-  path: string | null
-}
-
-/** Top entries that have a logo, at most one pill per logo, in rank order. */
-export function popularPills(ranked: Example[], limit = 5): PopularPill[] {
-  const seen = new Set<string>()
-  const out: PopularPill[] = []
-  for (const entry of ranked) {
-    const logo = logoForEntry(entry)
-    if (!logo || seen.has(logo.slug)) continue
-    seen.add(logo.slug)
-    out.push({ entry, logo, path: detailPathOf(entry) })
-    if (out.length === limit) break
-  }
-  return out
-}
-
 /** The most frequent technologies across the catalog (each entry counts a technology once). */
 export function mosaicLogos(entries: Example[], limit = 12): TechIcon[] {
   const counts = new Map<string, { icon: TechIcon; n: number }>()

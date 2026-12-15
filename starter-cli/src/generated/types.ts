@@ -4,7 +4,7 @@
  */
 
 export interface ProjectConfig {
-  projectType: 'PROCESS_APPLICATION' | 'PROCESS_ARCHIVE'
+  projectType: 'PROCESS_APPLICATION' | 'PROCESS_ARCHIVE' | 'DMN_PROJECT'
   buildSystem: 'MAVEN' | 'GRADLE_GROOVY' | 'GRADLE_KOTLIN'
   groupId: string
   artifactId: string
@@ -14,6 +14,8 @@ export interface ProjectConfig {
   dependencyUpdater?: 'DEPENDABOT' | 'RENOVATE'
   dockerCompose?: boolean
   githubActions?: boolean
+  /** extra Maven dependencies as groupId:artifactId:version */
+  dependencies?: string[]
 }
 
 export interface ProblemDetail {

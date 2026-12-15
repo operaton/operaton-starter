@@ -12,9 +12,19 @@ import FieldHeader from '@/features/configure/FieldHeader.vue'
 import { javaPackage } from '@/features/configure/cli'
 import FileTreePreview from '@/components/FileTreePreview.vue'
 import ActionPanel from '@/components/ActionPanel.vue'
+import ExtensionsSection from '@/features/configure/ExtensionsSection.vue'
+import { trayItemFor } from '@/features/marketplace/useProjectTray'
+import type { Example } from '@/generated/types'
 
 const route = useRoute()
-const { data: metadata, isLoading: metadataLoading, error: metadataError } = useMetadata()
+const {
+  data: metadata,
+  isLoading: metadataLoading,
+  error: metadataError,
+  reload: reloadMetadata
+} = useMetadata()
+// null while the catalog is loading or failed to load (the tray then resolves as 'unresolved')
+const catalog = computed<Example[] | null>(() => metadata.value?.examples ?? null)
 const {
   form,
   errors,
@@ -22,8 +32,15 @@ const {
   initFromQuery,
   isProjectTypeFromQuery,
   buildSystemCategory,
-  gradleDsl
-} = useProjectForm()
+  gradleDsl,
+  tray,
+  extensions,
+  extensionKeys,
+  requestConfig
+} = useProjectForm(catalog)
+function addExtension(entry: Example) {
+  tray.add(trayItemFor(entry))
+}
 const { isGenerating, error: generateError, generate } = useGenerate()
 
 const successMsg = ref<string | null>(null)
@@ -38,7 +55,7 @@ const hasGroupIdQuery = computed(
 // Without projectType param (Configure Now, direct URL, bookmark): pre-select PROCESS_APPLICATION
 // and leave project type editable.
 onMounted(() => {
-  initFromQuery(route.query as Record<string, string>)
+  initFromQuery(route.query)
 })
 
 // "← Change" stays on /configure with the project type param removed (other params kept) and unlocks the selector.
@@ -82,7 +99,7 @@ watch(
 
 // The progress strip's "Download" step is done only for the config that was downloaded.
 watch(
-  form,
+  requestConfig,
   () => {
     downloaded.value = false
   },
@@ -173,7 +190,7 @@ const projectTypeDisplayName = computed(() => {
 async function handleGenerate() {
   if (!isValid.value) return
   successMsg.value = null
-  const ok = await generate({ ...form }, form.artifactId)
+  const ok = await generate({ ...requestConfig.value }, form.artifactId)
   if (ok) {
     downloaded.value = true
     successMsg.value = `Downloaded ${form.artifactId}.zip`
@@ -472,6 +489,19 @@ const helpText: Record<string, string> = {
           </div>
         </section>
 
+        <!-- Extensions -->
+        <ExtensionsSection
+          :extensions="extensions"
+          :catalog="catalog"
+          :loading="metadataLoading"
+          :error="metadataError"
+          :project-type="form.projectType"
+          :invalid="errors.extensions"
+          @add="addExtension"
+          @remove="tray.remove"
+          @retry="reloadMetadata()"
+        />
+
         <!-- Extras -->
         <section class="bg-white border border-line rounded-[14px] px-6 py-2 flex flex-col">
           <h2 class="mt-4 mb-1 text-base font-bold">Extras</h2>
@@ -516,7 +546,7 @@ const helpText: Record<string, string> = {
       <div class="flex-[1_1_560px] min-w-0 min-[1100px]:sticky min-[1100px]:top-20">
         <FileTreePreview
           :manifest="selectedTypeManifest"
-          :config="form"
+          :config="requestConfig"
           :loading="metadataLoading && !metadata"
         />
       </div>
@@ -525,7 +555,9 @@ const helpText: Record<string, string> = {
     <div class="sticky bottom-0 z-10">
       <ActionPanel
         form-id="configure-form"
-        :config="form"
+        :config="requestConfig"
+        :extension-keys="extensionKeys"
+        :extensions="extensions"
         :is-valid="isValid"
         :is-generating="isGenerating"
         :type-label="projectTypeDisplayName"
