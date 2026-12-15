@@ -17,24 +17,24 @@ export function useExamples(): {
 
   const allTags = computed(() => {
     const tags = new Set<string>()
-    examples.value.forEach(ex => {
-      ex.tags?.forEach(tag => tags.add(tag.label))
+    examples.value.forEach((ex) => {
+      ex.tags?.forEach((tag) => tags.add(tag.label))
     })
     return Array.from(tags).sort()
   })
 
   const allIntegrations = computed(() => {
     const integrations = new Set<string>()
-    examples.value.forEach(ex => {
-      ex.integrations?.forEach(int => integrations.add(int))
+    examples.value.forEach((ex) => {
+      ex.integrations?.forEach((int) => integrations.add(int))
     })
     return Array.from(integrations).sort()
   })
 
   const runtimes = computed(() => {
     const runtimes = new Set<string>()
-    examples.value.forEach(ex => {
-      ex.tags?.forEach(tag => {
+    examples.value.forEach((ex) => {
+      ex.tags?.forEach((tag) => {
         if (tag.category === 'RUNTIME') runtimes.add(tag.label)
       })
     })
@@ -43,8 +43,8 @@ export function useExamples(): {
 
   const buildSystems = computed(() => {
     const buildSystems = new Set<string>()
-    examples.value.forEach(ex => {
-      ex.tags?.forEach(tag => {
+    examples.value.forEach((ex) => {
+      ex.tags?.forEach((tag) => {
         if (tag.category === 'BUILD_SYSTEM') buildSystems.add(tag.label)
       })
     })
@@ -53,8 +53,8 @@ export function useExamples(): {
 
   const complexities = computed(() => {
     const complexities = new Set<string>()
-    examples.value.forEach(ex => {
-      ex.tags?.forEach(tag => {
+    examples.value.forEach((ex) => {
+      ex.tags?.forEach((tag) => {
         if (tag.category === 'COMPLEXITY') complexities.add(tag.label)
       })
     })
@@ -63,8 +63,8 @@ export function useExamples(): {
 
   const bpmnConcepts = computed(() => {
     const concepts = new Set<string>()
-    examples.value.forEach(ex => {
-      ex.bpmnConcepts?.forEach(c => concepts.add(c))
+    examples.value.forEach((ex) => {
+      ex.bpmnConcepts?.forEach((c) => concepts.add(c))
     })
     return Array.from(concepts).sort()
   })
@@ -76,6 +76,6 @@ export function useExamples(): {
     runtimes,
     buildSystems,
     complexities,
-    bpmnConcepts,
+    bpmnConcepts
   }
 }

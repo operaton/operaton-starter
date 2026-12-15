@@ -1,5 +1,8 @@
 <template>
-  <div class="rounded-s border border-neutral-200 bg-neutral-0 p-6 animate-pulse" aria-hidden="true">
+  <div
+    class="rounded-s border border-neutral-200 bg-neutral-0 p-6 animate-pulse"
+    aria-hidden="true"
+  >
     <div class="h-6 bg-neutral-200 rounded w-3/4 mb-3"></div>
     <div class="h-4 bg-neutral-200 rounded w-full mb-2"></div>
     <div class="h-4 bg-neutral-200 rounded w-5/6 mb-4"></div>

@@ -6,13 +6,14 @@ import prettierConfig from '@vue/eslint-config-prettier'
 export default defineConfig([
   {
     name: 'app/files-to-lint',
-    files: ['**/*.{ts,mts,tsx,vue}'],
+    files: ['**/*.{ts,mts,tsx,vue}']
   },
   {
     name: 'app/files-to-ignore',
-    ignores: ['**/dist/**', '**/dist-ssr/**', '**/coverage/**'],
+    // target/: the Maven build's Vite output (minified bundles); node/: the Node.js the Maven build installs.
+    ignores: ['**/dist/**', '**/dist-ssr/**', '**/coverage/**', 'target/**', 'node/**']
   },
   ...pluginVue.configs['flat/essential'],
   ...vueTsEslintConfig(),
-  prettierConfig,
+  prettierConfig
 ])

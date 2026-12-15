@@ -44,17 +44,11 @@ These are proposals from the agent onboarding, not filed issues. Do them in orde
 **Evidence:** `ci.yml:35` lists only process-application and process-archive; `.github/scripts/affected-combinations.sh:14-19` maps only those two. The domain invariant covers all three types and both targets.
 **Needs first:** nothing.
 
-## Make contract-check and lint-web real checks
+## Make contract-check a real check
 
-**Change:** implement the OpenAPI client-regeneration diff in contract-check and drop `continue-on-error`; drop `|| true` from the ESLint step; or describe them in `CLAUDE.md` as placeholders.
-**Evidence:** `ci.yml:58` `continue-on-error: true` with an echo-only step (`ci.yml:69-76`); `ci.yml:95` `npx eslint . --max-warnings 0 || true`.
-**Needs first:** the lint fix below.
-
-## Fix the read-only lint
-
-**Change:** update `jiti` in `starter-web` devDependencies so `npx eslint .` starts; then fill `LINT_CMD` with the check-only form (`npm run lint` uses `--fix` and writes).
-**Evidence:** tried once: ESLint 9.39.4 fails to start, "outdated version of the 'jiti' library" loading `eslint.config.ts`.
-**Needs first:** nothing.
+**Change:** implement the OpenAPI client-regeneration diff in contract-check and drop `continue-on-error`, or describe it in `CLAUDE.md` as a placeholder.
+**Evidence:** `ci.yml:58` `continue-on-error: true` with an echo-only step (`ci.yml:69-76`).
+**Needs first:** nothing. (The lint-web half is done: `jiti` 2 lets `npx eslint .` start, `eslint.config.ts` ignores the build output in `target/` and the Maven-installed Node.js in `node/`, and the ESLint step no longer ends in `|| true`.)
 
 ## Decide whether the examples refresh endpoint needs authentication
 
