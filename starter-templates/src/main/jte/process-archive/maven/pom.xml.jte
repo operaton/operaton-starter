@@ -62,6 +62,7 @@
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
+      <version>6.1.3</version>
       <scope>test</scope>
     </dependency>
   </dependencies>
@@ -77,6 +78,17 @@
           </includes>
         </configuration>
       </plugin>
+@if("war".equals(packaging))
+      <plugin>
+        <!-- a process archive needs no web.xml: META-INF/processes.xml registers it -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-war-plugin</artifactId>
+        <version>3.5.1</version>
+        <configuration>
+          <failOnMissingWebXml>false</failOnMissingWebXml>
+        </configuration>
+      </plugin>
+@endif
     </plugins>
   </build>
 
