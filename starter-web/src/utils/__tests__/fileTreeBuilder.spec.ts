@@ -16,16 +16,32 @@ const baseConfig: ProjectConfig = {
 
 const manifest: TemplateManifestEntry[] = [
   { path: 'pom.xml', condition: "buildSystem == 'MAVEN'", templateId: 'pom.xml.jte' },
-  { path: 'build.gradle', condition: "buildSystem == 'GRADLE_GROOVY'", templateId: 'build.gradle.jte' },
-  { path: '.github/workflows/ci.yml', condition: 'githubActions == true', templateId: 'ci.yml.jte' },
-  { path: 'docker-compose.yml', condition: 'dockerCompose == true', templateId: 'docker-compose.yml.jte' },
+  {
+    path: 'build.gradle',
+    condition: "buildSystem == 'GRADLE_GROOVY'",
+    templateId: 'build.gradle.jte'
+  },
+  {
+    path: '.github/workflows/ci.yml',
+    condition: 'githubActions == true',
+    templateId: 'ci.yml.jte'
+  },
+  {
+    path: 'docker-compose.yml',
+    condition: 'dockerCompose == true',
+    templateId: 'docker-compose.yml.jte'
+  },
   {
     path: 'src/main/java/{package}/Application.java',
     condition: null,
     templateId: 'Application.java.jte'
   },
   { path: '{artifactId}.bpmn', condition: null, templateId: 'process.bpmn.jte' },
-  { path: 'renovate.json', condition: "dependencyUpdater == 'RENOVATE'", templateId: 'renovate.json.jte' }
+  {
+    path: 'renovate.json',
+    condition: "dependencyUpdater == 'RENOVATE'",
+    templateId: 'renovate.json.jte'
+  }
 ]
 
 describe('buildFileTree', () => {
@@ -48,7 +64,12 @@ describe('buildFileTree', () => {
 
   it('leaf node entry carries previewContent when present', () => {
     const manifestWithPreview: TemplateManifestEntry[] = [
-      { path: 'pom.xml', condition: "buildSystem == 'MAVEN'", templateId: 'pom.xml.jte', previewContent: '<project/>' }
+      {
+        path: 'pom.xml',
+        condition: "buildSystem == 'MAVEN'",
+        templateId: 'pom.xml.jte',
+        previewContent: '<project/>'
+      }
     ]
     const tree = buildFileTree(manifestWithPreview, baseConfig)
     expect(tree[0].entry?.previewContent).toBe('<project/>')
@@ -88,7 +109,10 @@ describe('buildFileTree', () => {
 
   it('includes renovate.json for RENOVATE, excludes for DEPENDABOT', () => {
     const treeRenovate = buildFileTree(manifest, baseConfig)
-    const treeDependabot = buildFileTree(manifest, { ...baseConfig, dependencyUpdater: 'DEPENDABOT' })
+    const treeDependabot = buildFileTree(manifest, {
+      ...baseConfig,
+      dependencyUpdater: 'DEPENDABOT'
+    })
 
     expect(treeRenovate.map((n) => n.name)).toContain('renovate.json')
     expect(treeDependabot.map((n) => n.name)).not.toContain('renovate.json')

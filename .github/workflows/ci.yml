@@ -93,7 +93,7 @@ jobs:
         run: npm ci
         working-directory: starter-web
       - name: Lint starter-web
-        run: npx eslint . --max-warnings 0 || true
+        run: npx eslint . --max-warnings 0
         working-directory: starter-web
       - name: Test starter-web
         run: npm run test:unit

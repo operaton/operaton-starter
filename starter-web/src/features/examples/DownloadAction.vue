@@ -34,7 +34,14 @@ const isError = computed(() => props.status.state === 'error')
           fill="none"
           viewBox="0 0 24 24"
         >
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+          <circle
+            class="opacity-25"
+            cx="12"
+            cy="12"
+            r="10"
+            stroke="currentColor"
+            stroke-width="4"
+          />
           <path
             class="opacity-75"
             fill="currentColor"
@@ -47,20 +54,12 @@ const isError = computed(() => props.status.state === 'error')
     </button>
 
     <!-- Success message -->
-    <div v-if="isSuccess" class="success-message">
-      Downloaded {{ exampleId }}.zip ✓
-    </div>
+    <div v-if="isSuccess" class="success-message">Downloaded {{ exampleId }}.zip ✓</div>
 
     <!-- Error message -->
     <div v-if="isError" class="error-message">
       <p class="error-text">{{ props.status.error ?? 'Download failed' }}</p>
-      <button
-        type="button"
-        class="retry-button"
-        @click="emit('retry')"
-      >
-        Retry
-      </button>
+      <button type="button" class="retry-button" @click="emit('retry')">Retry</button>
     </div>
   </div>
 </template>

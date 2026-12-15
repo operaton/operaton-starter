@@ -9,8 +9,8 @@ describe('DownloadAction', () => {
     const wrapper = mount(DownloadAction, {
       props: {
         status,
-        exampleId: 'example-1',
-      },
+        exampleId: 'example-1'
+      }
     })
     const button = wrapper.find('.download-button')
     expect(button.exists()).toBe(true)
@@ -23,8 +23,8 @@ describe('DownloadAction', () => {
     const wrapper = mount(DownloadAction, {
       props: {
         status,
-        exampleId: 'example-1',
-      },
+        exampleId: 'example-1'
+      }
     })
     const button = wrapper.find('.download-button')
     expect(button.attributes('disabled')).toBe('')
@@ -36,8 +36,8 @@ describe('DownloadAction', () => {
     const wrapper = mount(DownloadAction, {
       props: {
         status,
-        exampleId: 'my-example',
-      },
+        exampleId: 'my-example'
+      }
     })
     const successMessage = wrapper.find('.success-message')
     expect(successMessage.exists()).toBe(true)
@@ -47,13 +47,13 @@ describe('DownloadAction', () => {
   it('shows error message and retry button in error state', () => {
     const status: DownloadStatus = {
       state: 'error',
-      error: 'Network error',
+      error: 'Network error'
     }
     const wrapper = mount(DownloadAction, {
       props: {
         status,
-        exampleId: 'example-1',
-      },
+        exampleId: 'example-1'
+      }
     })
     const errorMessage = wrapper.find('.error-message')
     expect(errorMessage.exists()).toBe(true)
@@ -68,8 +68,8 @@ describe('DownloadAction', () => {
     const wrapper = mount(DownloadAction, {
       props: {
         status,
-        exampleId: 'example-1',
-      },
+        exampleId: 'example-1'
+      }
     })
     await wrapper.find('.download-button').trigger('click')
     expect(wrapper.emitted('download')).toBeTruthy()
@@ -78,13 +78,13 @@ describe('DownloadAction', () => {
   it('emits retry event when retry button clicked', async () => {
     const status: DownloadStatus = {
       state: 'error',
-      error: 'Network error',
+      error: 'Network error'
     }
     const wrapper = mount(DownloadAction, {
       props: {
         status,
-        exampleId: 'example-1',
-      },
+        exampleId: 'example-1'
+      }
     })
     await wrapper.find('.retry-button').trigger('click')
     expect(wrapper.emitted('retry')).toBeTruthy()
@@ -95,8 +95,8 @@ describe('DownloadAction', () => {
     const wrapper = mount(DownloadAction, {
       props: {
         status,
-        exampleId: 'example-1',
-      },
+        exampleId: 'example-1'
+      }
     })
     expect(wrapper.find('.error-message').text()).toContain('Download failed')
   })
