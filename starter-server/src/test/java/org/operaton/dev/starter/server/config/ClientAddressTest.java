@@ -33,16 +33,16 @@ class ClientAddressTest {
     @Test
     void request_budget_below_two_is_rejected() {
         assertThrows(IllegalArgumentException.class, () ->
-                new StarterProperties.Examples.Counters(true, "https://a.example.org", "operatonstarter", Duration.ofMinutes(5), 1));
+                new StarterProperties.Examples.Counters(true, "https://a.example.org", "operatonstarter", Duration.ofMinutes(5), 1, StarterProperties.Examples.Counters.Store.FILE, null));
         assertDoesNotThrow(() ->
-                new StarterProperties.Examples.Counters(true, "https://a.example.org", "operatonstarter", Duration.ofMinutes(5), 2));
+                new StarterProperties.Examples.Counters(true, "https://a.example.org", "operatonstarter", Duration.ofMinutes(5), 2, StarterProperties.Examples.Counters.Store.FILE, null));
     }
 
     @Test
     void refresh_interval_below_30_seconds_is_rejected() {
         assertThrows(IllegalArgumentException.class, () ->
-                new StarterProperties.Examples.Counters(true, "https://a.example.org", "operatonstarter", Duration.ofSeconds(29), 25));
+                new StarterProperties.Examples.Counters(true, "https://a.example.org", "operatonstarter", Duration.ofSeconds(29), 25, StarterProperties.Examples.Counters.Store.FILE, null));
         assertDoesNotThrow(() ->
-                new StarterProperties.Examples.Counters(true, "https://a.example.org", "operatonstarter", Duration.ofSeconds(30), 25));
+                new StarterProperties.Examples.Counters(true, "https://a.example.org", "operatonstarter", Duration.ofSeconds(30), 25, StarterProperties.Examples.Counters.Store.FILE, null));
     }
 }

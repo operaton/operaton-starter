@@ -133,6 +133,16 @@ export function isVeryDark(hex: string): boolean {
   return luminance(hex) < DARK_BELOW
 }
 
+/** True when the brand color is too light to read on a white or light tile. */
+export function isVeryLight(hex: string): boolean {
+  return luminance(hex) > LIGHT_ABOVE
+}
+
+/** The tile surface a strip logo is drawn on: dark for near-black and near-white brands. */
+export function tileSurface(icon: TechIcon): 'light' | 'dark' {
+  return icon.dark ? 'dark' : 'light'
+}
+
 function toTechIcon(icon: SimpleIcon): TechIcon {
   const lum = luminance(icon.hex)
   return {

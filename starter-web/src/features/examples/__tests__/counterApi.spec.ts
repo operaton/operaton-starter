@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { likeExample, recordExampleInstall } from '@/generated/api'
+import { likeExample, recordExampleInstall, unlikeExample } from '@/generated/api'
 
 describe('counter POSTs', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it.each([
     ['like', likeExample],
+    ['unlike', unlikeExample],
     ['install', recordExampleInstall]
   ])('%s sends X-Starter-Client: web', async (name, fn) => {
     const fetchMock = vi.fn().mockResolvedValue({ status: 202 })

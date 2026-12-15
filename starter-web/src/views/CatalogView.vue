@@ -334,6 +334,7 @@ const legendCls = 'text-xs font-bold tracking-[0.06em] uppercase text-muted p-0 
               v-if="f.key === 'integrations' && logoForKey(o)"
               :icon="logoForKey(o)!"
               :size="16"
+              surface="light"
               decorative
             />
             <span class="flex-1 min-w-0 break-words">{{ o }}</span>

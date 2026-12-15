@@ -3,8 +3,6 @@ package org.operaton.dev.starter.server.examples.counters;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import org.operaton.dev.starter.server.config.StarterProperties;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URI;
@@ -19,8 +17,7 @@ import java.util.regex.Pattern;
  * Minimal client for the Abacus counter service. All calls share one outbound token bucket
  * and block until a token is available.
  */
-@Component
-public class AbacusClient {
+public class AbacusClient implements CounterStore {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final int MAX_BODY_BYTES = 8 * 1024;
@@ -33,7 +30,6 @@ public class AbacusClient {
     private final Bucket readBucket;
     private final Bucket writeBucket;
 
-    @Autowired
     public AbacusClient(StarterProperties properties) {
         this(properties.examples().counters().baseUrl(),
                 properties.examples().counters().namespace(),
@@ -77,7 +73,7 @@ public class AbacusClient {
         }
     }
 
-    /** Current value of the key; a missing key counts as 0. */
+    @Override
     public long get(String key) throws IOException {
         Response response = send("get", key, readBucket);
         if (response.status() == 404) {
@@ -89,7 +85,7 @@ public class AbacusClient {
         return parse(response, "get", key);
     }
 
-    /** Increments the key by one (creating it if missing) and returns the new value. */
+    @Override
     public long hit(String key) throws IOException {
         return parse(send("hit", key, writeBucket), "hit", key);
     }

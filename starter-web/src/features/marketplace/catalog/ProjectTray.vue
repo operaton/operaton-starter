@@ -111,6 +111,7 @@ const focus =
             v-if="tileFor(item.key).logo"
             :icon="tileFor(item.key).logo!"
             :size="16"
+            surface="light"
             decorative
           />
           <span v-else-if="tileFor(item.key).emoji">{{ tileFor(item.key).emoji }}</span>

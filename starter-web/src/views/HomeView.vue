@@ -11,7 +11,7 @@ import OperatonLogo from '@/components/OperatonLogo.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import CatalogCard from '@/features/marketplace/CatalogCard.vue'
 import TechLogo from '@/features/marketplace/TechLogo.vue'
-import { logoForEntry } from '@/features/marketplace/techLogos'
+import { logoForEntry, tileSurface } from '@/features/marketplace/techLogos'
 import {
   iconImageUrl,
   isEmojiIcon,
@@ -251,7 +251,7 @@ const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:o
               i % 5 === 0 ? 'bg-primary/35' : 'bg-white/[.06]'
             ]"
           >
-            <TechLogo :icon="icon" :size="34" mono decorative />
+            <TechLogo :icon="icon" :size="34" surface="dark" mono decorative />
           </span>
         </div>
       </div>
@@ -391,6 +391,7 @@ const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:o
                     v-if="c.tile.type === 'logo'"
                     :icon="c.tile.logo"
                     :size="28"
+                    :surface="tileSurface(c.tile.logo)"
                     decorative
                   />
                   <img

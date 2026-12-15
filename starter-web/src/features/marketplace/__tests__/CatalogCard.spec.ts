@@ -7,6 +7,7 @@ import type { DownloadStatus } from '@/features/examples/useExampleDownload'
 
 const getExampleCounters = vi.fn()
 const likeExample = vi.fn()
+const unlikeExample = vi.fn()
 const recordExampleInstall = vi.fn()
 
 const SHA = 'abc1234def'
@@ -34,7 +35,12 @@ async function mountCard(
   opts: { counters?: ExampleCounters; downloadStatus?: DownloadStatus; showDetails?: boolean } = {}
 ) {
   vi.resetModules()
-  vi.doMock('@/generated/api', () => ({ getExampleCounters, likeExample, recordExampleInstall }))
+  vi.doMock('@/generated/api', () => ({
+    getExampleCounters,
+    likeExample,
+    unlikeExample,
+    recordExampleInstall
+  }))
   getExampleCounters.mockResolvedValue(opts.counters ?? available)
   const Card = (await import('../CatalogCard.vue')).default
   const router = createRouter({
@@ -262,7 +268,7 @@ describe('CatalogCard like and download counts', () => {
     expect(btn.attributes('aria-disabled')).toBeUndefined()
     const note = w.get(`#${btn.attributes('aria-describedby')}`)
     expect(note.classes()).toContain('sr-only')
-    expect(note.text()).toBe("Likes are counted once and can't be taken back.")
+    expect(note.text()).toBe('You can take back a like by clicking again.')
   })
 
   it('shows dashes and disables like when counts are unavailable', async () => {
@@ -275,8 +281,9 @@ describe('CatalogCard like and download counts', () => {
     expect(w.get('button.like-btn').attributes('disabled')).toBeDefined()
   })
 
-  it('likes once, then is aria-disabled and pressed', async () => {
+  it('likes, then takes the like back on a second click', async () => {
     likeExample.mockResolvedValue(undefined)
+    unlikeExample.mockResolvedValue(undefined)
     const w = await mountCard(ex())
     await w.get('button.like-btn').trigger('click')
     await flushPromises()
@@ -284,15 +291,26 @@ describe('CatalogCard like and download counts', () => {
     expect(likeExample).toHaveBeenCalledWith('operaton', 'examples', 'leave-request')
     const btn = w.get('button.like-btn')
     expect(btn.attributes('aria-pressed')).toBe('true')
-    expect(btn.attributes('aria-disabled')).toBe('true')
+    expect(btn.attributes('aria-disabled')).toBeUndefined()
     expect(btn.attributes('aria-label')).toBe('You liked Leave Request, 129 likes')
+    expect(btn.attributes('title')).toBe('Click again to take back your like')
     await btn.trigger('click')
+    await flushPromises()
     expect(likeExample).toHaveBeenCalledTimes(1)
+    expect(unlikeExample).toHaveBeenCalledTimes(1)
+    expect(unlikeExample).toHaveBeenCalledWith('operaton', 'examples', 'leave-request')
+    expect(btn.attributes('aria-pressed')).toBe('false')
+    expect(btn.attributes('aria-label')).toBe('Like Leave Request, 128 likes')
   })
 
   it('gives each card in one app its own describedby id', async () => {
     vi.resetModules()
-    vi.doMock('@/generated/api', () => ({ getExampleCounters, likeExample, recordExampleInstall }))
+    vi.doMock('@/generated/api', () => ({
+      getExampleCounters,
+      likeExample,
+      unlikeExample,
+      recordExampleInstall
+    }))
     getExampleCounters.mockResolvedValue(available)
     const Card = (await import('../CatalogCard.vue')).default
     const router = createRouter({

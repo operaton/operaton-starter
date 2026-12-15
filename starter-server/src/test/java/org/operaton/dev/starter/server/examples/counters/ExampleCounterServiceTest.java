@@ -20,6 +20,7 @@ class ExampleCounterServiceTest {
 
     private static final String ENTRY = "o/r/ex";
     private static final String LIKE = "/get/operatonstarter/" + CounterKeys.likeKey(ENTRY);
+    private static final String UNLIKE = "/get/operatonstarter/" + CounterKeys.unlikeKey(ENTRY);
     private static final String DL = "/get/operatonstarter/" + CounterKeys.downloadKey(ENTRY);
 
     private WireMockServer server;
@@ -48,6 +49,7 @@ class ExampleCounterServiceTest {
     private void stubReads(int likes, int downloads) {
         server.stubFor(get(LIKE).willReturn(okJson("{\"value\":" + likes + "}")));
         server.stubFor(get(DL).willReturn(okJson("{\"value\":" + downloads + "}")));
+        server.stubFor(get(UNLIKE).willReturn(okJson("{\"value\":0}")));
     }
 
     @Test
@@ -151,6 +153,95 @@ class ExampleCounterServiceTest {
         Thread.sleep(200);
         assertTrue(server.getAllServeEvents().isEmpty());
         assertFalse(s.snapshot().getAvailable());
+    }
+
+    private void stubHit(String key, int value) {
+        server.stubFor(get(urlPathEqualTo("/hit/operatonstarter/" + key)).willReturn(okJson("{\"value\":" + value + "}")));
+    }
+
+    private long likes(ExampleCounterService s) {
+        return s.snapshot().getCounters().get(ENTRY).getLikes();
+    }
+
+    private void awaitLikes(ExampleCounterService s, long expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (likes(s) != expected && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertEquals(expected, likes(s));
+    }
+
+    @Test
+    void like_then_unlike_nets_zero() throws Exception {
+        stubReads(0, 0);
+        stubHit(CounterKeys.likeKey(ENTRY), 1);
+        stubHit(CounterKeys.unlikeKey(ENTRY), 1);
+        ExampleCounterService s = service(true);
+        s.refresh();
+        s.recordLike(ENTRY, "1.2.3.4");
+        awaitLikes(s, 1);
+        s.recordUnlike(ENTRY, "1.2.3.4");
+        awaitLikes(s, 0);
+    }
+
+    @Test
+    void like_unlike_like_nets_one() throws Exception {
+        stubReads(0, 0);
+        stubHit(CounterKeys.likeKey(ENTRY), 1);
+        stubHit(CounterKeys.unlikeKey(ENTRY), 1);
+        ExampleCounterService s = service(true);
+        s.refresh();
+        s.recordLike(ENTRY, "1.2.3.4");
+        awaitLikes(s, 1);
+        s.recordUnlike(ENTRY, "1.2.3.4");
+        awaitLikes(s, 0);
+        stubHit(CounterKeys.likeKey(ENTRY), 2);
+        s.recordLike(ENTRY, "1.2.3.4");
+        awaitLikes(s, 1);
+        server.verify(2, getRequestedFor(urlPathEqualTo("/hit/operatonstarter/" + CounterKeys.likeKey(ENTRY))));
+        server.verify(1, getRequestedFor(urlPathEqualTo("/hit/operatonstarter/" + CounterKeys.unlikeKey(ENTRY))));
+    }
+
+    @Test
+    void unlike_without_prior_like_counts_once_and_repeats_are_ignored() throws Exception {
+        stubReads(3, 0);
+        stubHit(CounterKeys.unlikeKey(ENTRY), 1);
+        ExampleCounterService s = service(true);
+        s.refresh();
+        s.recordUnlike(ENTRY, "1.2.3.4");
+        s.recordUnlike(ENTRY, "1.2.3.4");
+        awaitHits(1);
+        Thread.sleep(200);
+        server.verify(1, getRequestedFor(urlPathEqualTo("/hit/operatonstarter/" + CounterKeys.unlikeKey(ENTRY))));
+        assertEquals(1, server.findAll(getRequestedFor(urlPathMatching("/hit/.*"))).size());
+        awaitLikes(s, 2);
+    }
+
+    @Test
+    void snapshot_likes_never_negative() {
+        stubReads(1, 0);
+        server.stubFor(get(UNLIKE).willReturn(okJson("{\"value\":5}")));
+        ExampleCounterService s = service(true);
+        s.refresh();
+        assertEquals(0L, likes(s));
+    }
+
+    @Test
+    void failed_unlike_hit_restores_the_like_dedup_state() throws Exception {
+        stubReads(0, 0);
+        stubHit(CounterKeys.likeKey(ENTRY), 1);
+        server.stubFor(get(urlPathEqualTo("/hit/operatonstarter/" + CounterKeys.unlikeKey(ENTRY))).willReturn(serverError()));
+        ExampleCounterService s = service(true);
+        s.refresh();
+        s.recordLike(ENTRY, "1.2.3.4");
+        awaitLikes(s, 1);
+        s.recordUnlike(ENTRY, "1.2.3.4");
+        awaitHits(2);
+        Thread.sleep(200);
+        // like hash was restored, so a second like is still de-duplicated
+        s.recordLike(ENTRY, "1.2.3.4");
+        Thread.sleep(200);
+        server.verify(1, getRequestedFor(urlPathEqualTo("/hit/operatonstarter/" + CounterKeys.likeKey(ENTRY))));
     }
 
     private void awaitHits(int count) throws InterruptedException {

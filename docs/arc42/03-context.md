@@ -50,7 +50,7 @@ flowchart TD
 | CLI / curl → `starter-server` | Inbound | HTTPS REST | `POST /api/v1/generate`, `GET /api/v1/metadata` |
 | `mvn archetype:generate` → `starter-archetypes` | Inbound | HTTP REST (via `RestGenerationClient`) | MVP: delegates to `starter-server` |
 | `starter-server` → Operaton BOM | Outbound (CI only) | Maven dependency resolution | Not at runtime; Dependabot/Renovate PRs only |
-| `starter-server` → Abacus (`abacus.jasoncameron.dev`) | Outbound (runtime) | HTTPS REST | Gallery like/download counters; read every 5 min, cached; failures never block generation or downloads; can be switched off |
+| `starter-server` → Abacus (`abacus.jasoncameron.dev`) | Outbound (runtime) | HTTPS REST | Gallery like/download counters (Docker image; local runs use a JSON file instead); read every 5 min, cached; failures never block generation or downloads; can be switched off |
 | CI → Docker Hub | Outbound (CI only) | Docker push | On tagged releases via `release.yml` |
 | CI → npm Registry | Outbound (CI only) | npm publish | `operaton-starter` CLI on tag |
 

@@ -4,6 +4,7 @@ import type { Example, ExampleCounters } from '@/generated/types'
 
 const getExampleCounters = vi.fn()
 const likeExample = vi.fn()
+const unlikeExample = vi.fn()
 const recordExampleInstall = vi.fn()
 
 const ex: Example = {
@@ -16,7 +17,12 @@ const ex: Example = {
 
 async function setup(counters: ExampleCounters | { reject: unknown }) {
   vi.resetModules()
-  vi.doMock('@/generated/api', () => ({ getExampleCounters, likeExample, recordExampleInstall }))
+  vi.doMock('@/generated/api', () => ({
+    getExampleCounters,
+    likeExample,
+    unlikeExample,
+    recordExampleInstall
+  }))
   if ('reject' in counters) getExampleCounters.mockRejectedValue(counters.reject)
   else getExampleCounters.mockResolvedValue(counters)
   const mod = await import('../useExampleCounters')
@@ -75,7 +81,7 @@ describe('useExampleCounters', () => {
     expect(api.error.value?.detail).toBe('Failed to fetch')
   })
 
-  it('like is optimistic, persisted and one-way', async () => {
+  it('like is optimistic, persisted and not repeated', async () => {
     likeExample.mockResolvedValue(undefined)
     const { api } = await setup(ok)
     const p = api.like(ex)
@@ -99,6 +105,56 @@ describe('useExampleCounters', () => {
     expect(api.countsFor(ex)?.likes).toBe(4)
     expect(api.error.value?.title).toBe('Nope')
     expect(JSON.parse(localStorage.getItem('operaton-starter.liked') as string)).toEqual([])
+  })
+
+  it('unlike is optimistic and persisted; toggleLike switches between both', async () => {
+    likeExample.mockResolvedValue(undefined)
+    unlikeExample.mockResolvedValue(undefined)
+    const { api } = await setup(ok)
+    await api.toggleLike(ex)
+    expect(api.isLiked(ex)).toBe(true)
+    expect(api.countsFor(ex)?.likes).toBe(5)
+    const p = api.toggleLike(ex)
+    expect(api.isLiked(ex)).toBe(false)
+    expect(api.countsFor(ex)?.likes).toBe(4)
+    await p
+    expect(unlikeExample).toHaveBeenCalledWith('operaton', 'examples', 'a')
+    expect(JSON.parse(localStorage.getItem('operaton-starter.liked') as string)).toEqual([])
+    await api.unlike(ex)
+    expect(unlikeExample).toHaveBeenCalledTimes(1)
+    await api.toggleLike(ex)
+    expect(likeExample).toHaveBeenCalledTimes(2)
+    expect(api.countsFor(ex)?.likes).toBe(5)
+  })
+
+  it('ignores a second click while a like is in flight, so a failed like reverts cleanly', async () => {
+    let reject: (e: unknown) => void = () => {}
+    likeExample.mockReturnValue(new Promise((_, r) => (reject = r)))
+    unlikeExample.mockResolvedValue(undefined)
+    const { api } = await setup(ok)
+    const first = api.toggleLike(ex)
+    await api.toggleLike(ex)
+    expect(unlikeExample).not.toHaveBeenCalled()
+    expect(api.isLiked(ex)).toBe(true)
+    reject({ type: 't', title: 'Nope', status: 503 })
+    await first
+    expect(api.isLiked(ex)).toBe(false)
+    expect(api.countsFor(ex)?.likes).toBe(4)
+    await api.toggleLike(ex)
+    expect(likeExample).toHaveBeenCalledTimes(2)
+  })
+
+  it('reverts unlike and sets error on failure', async () => {
+    localStorage.setItem('operaton-starter.liked', JSON.stringify(['operaton/examples/a']))
+    unlikeExample.mockRejectedValue({ type: 't', title: 'Gone', status: 503 })
+    const { api } = await setup(ok)
+    await api.unlike(ex)
+    expect(api.isLiked(ex)).toBe(true)
+    expect(api.countsFor(ex)?.likes).toBe(4)
+    expect(api.error.value?.title).toBe('Gone')
+    expect(JSON.parse(localStorage.getItem('operaton-starter.liked') as string)).toEqual([
+      'operaton/examples/a'
+    ])
   })
 
   it('like is disabled when counters are unavailable', async () => {

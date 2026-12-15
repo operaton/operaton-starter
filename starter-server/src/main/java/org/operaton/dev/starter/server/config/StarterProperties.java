@@ -31,6 +31,8 @@ import java.util.regex.Pattern;
  *   <li>{@code STARTER_EXAMPLES_COUNTERS_NAMESPACE} → {@code starter.examples.counters.namespace}</li>
  *   <li>{@code STARTER_EXAMPLES_COUNTERS_REFRESHINTERVAL} → {@code starter.examples.counters.refresh-interval}</li>
  *   <li>{@code STARTER_EXAMPLES_COUNTERS_REQUESTSPER10SECONDS} → {@code starter.examples.counters.requests-per10seconds}</li>
+ *   <li>{@code STARTER_EXAMPLES_COUNTERS_STORE} → {@code starter.examples.counters.store} ({@code file} or {@code abacus})</li>
+ *   <li>{@code STARTER_EXAMPLES_COUNTERS_FILE} → {@code starter.examples.counters.file}</li>
  * </ul>
  */
 @ConfigurationProperties(prefix = "starter")
@@ -123,17 +125,30 @@ public record StarterProperties(
          * @param namespace Abacus namespace; must match {@code ^[a-z0-9]{3,64}$}
          * @param refreshInterval delay between cache refreshes
          * @param requestsPer10Seconds outbound request budget per 10 seconds for all Abacus calls
+         * @param store {@code file} (simulated, persisted locally; default) or {@code abacus} (the public service)
+         * @param file counter file used by the {@code file} store; default {@code ~/.operaton-starter/counters.json}
          */
         public record Counters(
                 @DefaultValue("true") boolean enabled,
                 @DefaultValue("https://abacus.jasoncameron.dev") String baseUrl,
                 @DefaultValue("operatonstarter") String namespace,
                 @DefaultValue("PT5M") Duration refreshInterval,
-                @DefaultValue("25") int requestsPer10Seconds
+                @DefaultValue("25") int requestsPer10Seconds,
+                @DefaultValue("file") Store store,
+                Path file
         ) {
+            /** Where counters are kept. */
+            public enum Store { FILE, ABACUS }
+
             private static final Pattern NAMESPACE_REGEX = Pattern.compile("^[a-z0-9]{3,64}$");
 
             public Counters {
+                if (store == null) {
+                    throw new IllegalArgumentException("starter.examples.counters.store must be 'file' or 'abacus'");
+                }
+                if (file == null) {
+                    file = Paths.get(System.getProperty("user.home"), ".operaton-starter", "counters.json");
+                }
                 if (namespace == null || !NAMESPACE_REGEX.matcher(namespace).matches()) {
                     throw new IllegalArgumentException(
                             "Invalid starter.examples.counters.namespace '" + namespace

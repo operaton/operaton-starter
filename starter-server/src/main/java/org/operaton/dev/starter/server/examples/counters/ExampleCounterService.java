@@ -26,7 +26,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Cached like/download counters backed by Abacus. Reads happen on a schedule; writes are
+ * Cached like/unlike/download counters backed by a {@link CounterStore}. Reads happen on a schedule; writes are
  * fire-and-forget on a bounded single-thread queue and never block or throw into the caller.
  */
 @Service
@@ -36,11 +36,21 @@ public class ExampleCounterService {
     static final int QUEUE_CAPACITY = 1000;
     static final int MAX_LIKE_HASHES = 100_000;
 
-    record Counts(long likes, long downloads) {
+    record Counts(long likes, long downloads, long unlikes) {
+    }
+
+    private enum Action {
+        LIKE("like"), UNLIKE("unlike"), DOWNLOAD("download");
+
+        private final String label;
+
+        Action(String label) {
+            this.label = label;
+        }
     }
 
     private final ExampleRegistry registry;
-    private final AbacusClient abacus;
+    private final CounterStore store;
     private final boolean enabled;
     private final ConcurrentHashMap<String, Counts> cache = new ConcurrentHashMap<>();
     // Least-recently-used set of hashed (action, client address, entry) triples: when full, the oldest
@@ -57,13 +67,13 @@ public class ExampleCounterService {
     private volatile Instant refreshedAt;
 
     @Autowired
-    public ExampleCounterService(ExampleRegistry registry, AbacusClient abacus, StarterProperties properties) {
-        this(registry, abacus, properties.examples().counters().enabled());
+    public ExampleCounterService(ExampleRegistry registry, CounterStore store, StarterProperties properties) {
+        this(registry, store, properties.examples().counters().enabled());
     }
 
-    ExampleCounterService(ExampleRegistry registry, AbacusClient abacus, boolean enabled) {
+    ExampleCounterService(ExampleRegistry registry, CounterStore store, boolean enabled) {
         this.registry = registry;
-        this.abacus = abacus;
+        this.store = store;
         this.enabled = enabled;
         this.executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new LinkedBlockingQueue<>(QUEUE_CAPACITY), r -> {
@@ -88,7 +98,7 @@ public class ExampleCounterService {
             return new ExampleCounters(false, new LinkedHashMap<>());
         }
         Map<String, ExampleCounter> map = new LinkedHashMap<>();
-        cache.forEach((k, v) -> map.put(k, new ExampleCounter(v.likes(), v.downloads())));
+        cache.forEach((k, v) -> map.put(k, new ExampleCounter(Math.max(0L, v.likes() - v.unlikes()), v.downloads())));
         return new ExampleCounters(true, map).refreshedAt(at.atOffset(ZoneOffset.UTC));
     }
 
@@ -110,30 +120,38 @@ public class ExampleCounterService {
                 Counts old = cache.get(entry);
                 Long likes = null;
                 Long downloads = null;
-                calls++;
+                Long unlikes = null;
+                calls += 3;
                 try {
-                    likes = abacus.get(CounterKeys.likeKey(entry));
+                    likes = store.get(CounterKeys.likeKey(entry));
                 } catch (IOException e) {
                     failures++;
                     lastFailure = e;
                 }
-                calls++;
                 try {
-                    downloads = abacus.get(CounterKeys.downloadKey(entry));
+                    downloads = store.get(CounterKeys.downloadKey(entry));
                 } catch (IOException e) {
                     failures++;
                     lastFailure = e;
                 }
-                // Counts only go up: a refresh can race a newer hit, so never lower a cached value.
+                try {
+                    unlikes = store.get(CounterKeys.unlikeKey(entry));
+                } catch (IOException e) {
+                    failures++;
+                    lastFailure = e;
+                }
+                // Counts only go up: a refresh can race a newer hit, so never lower a cached raw value.
                 if (old != null) {
                     likes = likes == null ? old.likes() : Math.max(old.likes(), likes);
                     downloads = downloads == null ? old.downloads() : Math.max(old.downloads(), downloads);
+                    unlikes = unlikes == null ? old.unlikes() : Math.max(old.unlikes(), unlikes);
                 }
-                if (likes != null && downloads != null) {
+                if (likes != null && downloads != null && unlikes != null) {
                     // merge, not put: a hit recorded while this entry's reads were in flight must not be lowered
-                    cache.merge(entry, new Counts(likes, downloads), (current, read) -> new Counts(
+                    cache.merge(entry, new Counts(likes, downloads, unlikes), (current, read) -> new Counts(
                             Math.max(current.likes(), read.likes()),
-                            Math.max(current.downloads(), read.downloads())));
+                            Math.max(current.downloads(), read.downloads()),
+                            Math.max(current.unlikes(), read.unlikes())));
                 }
             }
         }
@@ -163,7 +181,7 @@ public class ExampleCounterService {
         if (!reserve(hash)) {
             return;
         }
-        submit(entryKey, CounterKeys.downloadKey(entryKey), false, hash);
+        submit(entryKey, CounterKeys.downloadKey(entryKey), Action.DOWNLOAD, () -> likeHashes.remove(hash));
     }
 
     public void recordInstall(String entryKey, String clientAddress) {
@@ -174,7 +192,7 @@ public class ExampleCounterService {
         if (!reserve(hash)) {
             return;
         }
-        submit(entryKey, CounterKeys.downloadKey(entryKey), false, hash);
+        submit(entryKey, CounterKeys.downloadKey(entryKey), Action.DOWNLOAD, () -> likeHashes.remove(hash));
     }
 
     public void recordLike(String entryKey, String clientAddress) {
@@ -185,7 +203,27 @@ public class ExampleCounterService {
         if (!reserve(hash)) {
             return;
         }
-        submit(entryKey, CounterKeys.likeKey(entryKey), true, hash);
+        submit(entryKey, CounterKeys.likeKey(entryKey), Action.LIKE, () -> likeHashes.remove(hash));
+    }
+
+    /**
+     * Takes back a like. When this address liked the entry (while the server runs) the like de-dup
+     * entry is released and the unlike counter is hit; otherwise the unlike counts once per address.
+     */
+    public void recordUnlike(String entryKey, String clientAddress) {
+        if (!enabled) {
+            return;
+        }
+        String likeHash = CounterKeys.sha256Hex("like|" + clientAddress + "|" + entryKey);
+        if (likeHashes.remove(likeHash)) {
+            submit(entryKey, CounterKeys.unlikeKey(entryKey), Action.UNLIKE, () -> likeHashes.add(likeHash));
+            return;
+        }
+        String unlikeHash = CounterKeys.sha256Hex("unlike|" + clientAddress + "|" + entryKey);
+        if (!reserve(unlikeHash)) {
+            return;
+        }
+        submit(entryKey, CounterKeys.unlikeKey(entryKey), Action.UNLIKE, () -> likeHashes.remove(unlikeHash));
     }
 
     /** Adds the hash to the de-dup set; false when it was already present. Never stores raw addresses. */
@@ -193,26 +231,24 @@ public class ExampleCounterService {
         return likeHashes.add(hash);
     }
 
-    private void submit(String entryKey, String abacusKey, boolean like, String likeHash) {
+    private void submit(String entryKey, String storeKey, Action action, Runnable rollback) {
         try {
             executor.execute(() -> {
                 try {
-                    long value = abacus.hit(abacusKey);
-                    cache.computeIfPresent(entryKey, (k, c) -> like
-                            ? new Counts(value, c.downloads())
-                            : new Counts(c.likes(), value));
+                    long value = store.hit(storeKey);
+                    cache.computeIfPresent(entryKey, (k, c) -> switch (action) {
+                        case LIKE -> new Counts(value, c.downloads(), c.unlikes());
+                        case UNLIKE -> new Counts(c.likes(), c.downloads(), value);
+                        case DOWNLOAD -> new Counts(c.likes(), value, c.unlikes());
+                    });
                 } catch (IOException | RuntimeException e) {
-                    if (likeHash != null) {
-                        likeHashes.remove(likeHash);
-                    }
-                    log.warn("Failed to record {} for {}: {}", like ? "like" : "download", entryKey, e.getMessage());
+                    rollback.run();
+                    log.warn("Failed to record {} for {}: {}", action.label, entryKey, e.getMessage());
                 }
             });
         } catch (RejectedExecutionException e) {
-            if (likeHash != null) {
-                likeHashes.remove(likeHash);
-            }
-            log.warn("Counter write queue full or stopped; dropped {} for {}", like ? "like" : "download", entryKey);
+            rollback.run();
+            log.warn("Counter write queue full or stopped; dropped {} for {}", action.label, entryKey);
         }
     }
 
