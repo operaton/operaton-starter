@@ -106,6 +106,7 @@ export function useProjectForm(catalog: Ref<Example[] | null>) {
   const form = reactive<ProjectConfig>({ ...DEFAULTS })
   const lastArchiveDeploymentTarget = ref<ProjectConfig['deploymentTarget']>()
   const lastNonArchiveGithubActions = ref(DEFAULTS.githubActions ?? false)
+  const lastNonArchiveDockerCompose = ref(DEFAULTS.dockerCompose ?? false)
 
   // Two-step build system selection (FR10)
   // 'maven' | 'gradle' — the top-level category choice
@@ -178,8 +179,11 @@ export function useProjectForm(catalog: Ref<Example[] | null>) {
       if (projectType === 'PROCESS_ARCHIVE') {
         if (previousProjectType !== 'PROCESS_ARCHIVE') {
           lastNonArchiveGithubActions.value = form.githubActions ?? false
+          lastNonArchiveDockerCompose.value = form.dockerCompose ?? false
         }
         form.githubActions = false
+        // a process archive cannot run on its own, so the generator adds no Docker files to it
+        form.dockerCompose = false
         if (!form.deploymentTarget && lastArchiveDeploymentTarget.value) {
           form.deploymentTarget = lastArchiveDeploymentTarget.value
         }
@@ -192,6 +196,7 @@ export function useProjectForm(catalog: Ref<Example[] | null>) {
       }
 
       form.githubActions = lastNonArchiveGithubActions.value
+      form.dockerCompose = lastNonArchiveDockerCompose.value
     },
     { immediate: true }
   )
@@ -269,6 +274,7 @@ export function useProjectForm(catalog: Ref<Example[] | null>) {
 
     if (form.projectType === 'PROCESS_ARCHIVE') {
       form.githubActions = false
+      form.dockerCompose = false
     } else {
       delete form.deploymentTarget
     }

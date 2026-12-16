@@ -169,6 +169,7 @@ public class MetadataController {
         entries.add(entry(".github/dependabot.yml", "dependencyUpdater == 'DEPENDABOT'", "common/dependabot.yml.jte"));
         entries.add(entry(".github/workflows/ci.yml", "githubActions == true", "common/ci.yml.jte"));
         entries.add(entry("docker-compose.yml", "dockerCompose == true", "common/docker-compose.yml.jte"));
+        entries.add(entry("Dockerfile", "dockerCompose == true", "common/dockerfile.jte"));
         return entries;
     }
 
@@ -190,6 +191,7 @@ public class MetadataController {
         entries.add(entry(".github/dependabot.yml", "dependencyUpdater == 'DEPENDABOT'", "common/dependabot.yml.jte"));
         entries.add(entry(".github/workflows/ci.yml", "githubActions == true", "common/ci.yml.jte"));
         entries.add(entry("docker-compose.yml", "dockerCompose == true", "common/docker-compose.yml.jte"));
+        entries.add(entry("Dockerfile", "dockerCompose == true", "common/dockerfile.jte"));
         return entries;
     }
 
@@ -206,7 +208,6 @@ public class MetadataController {
         entries.add(entry("renovate.json", "dependencyUpdater == 'RENOVATE'", "common/renovate.json.jte"));
         entries.add(entry(".github/dependabot.yml", "dependencyUpdater == 'DEPENDABOT'", "common/dependabot.yml.jte"));
         entries.add(entry(".github/workflows/ci.yml", "githubActions == true", "common/ci.yml.jte"));
-        entries.add(entry("docker-compose.yml", "dockerCompose == true", "common/docker-compose.yml.jte"));
         return entries;
     }
 

@@ -10,10 +10,9 @@ plugins {
 group = "${config.groupId()}"
 version = "${config.version()}"
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(${config.javaVersion()})
-    }
+// compile for Java ${config.javaVersion()} with whichever JDK runs Gradle (that JDK or newer)
+tasks.withType<JavaCompile>().configureEach {
+    options.release = ${config.javaVersion()}
 }
 
 repositories {

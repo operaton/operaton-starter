@@ -97,6 +97,11 @@ public record ProjectConfig(
             requireNotReserved("groupId", segment);
         }
         requireNotReserved("artifactId", artifactId.replace("-", ""));
+        // A process archive is deployed to a shared engine and cannot run on its own, so it
+        // gets no Dockerfile or docker-compose.yml: the option does not apply to it.
+        if (projectType == ProjectType.PROCESS_ARCHIVE) {
+            dockerCompose = false;
+        }
     }
 
     private static void requireNotReserved(String field, String segment) {

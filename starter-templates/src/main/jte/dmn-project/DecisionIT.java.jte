@@ -5,6 +5,7 @@ package ${config.javaPackage()};
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.operaton.bpm.engine.DecisionService;
+import org.operaton.bpm.engine.impl.cfg.StandaloneInMemProcessEngineConfiguration;
 import org.operaton.bpm.engine.test.Deployment;
 import org.operaton.bpm.engine.test.junit5.ProcessEngineExtension;
 import org.operaton.bpm.engine.variable.Variables;
@@ -19,7 +20,8 @@ class DecisionIT {
 
     @RegisterExtension
     static ProcessEngineExtension extension = ProcessEngineExtension.builder()
-            .useDefaultConfiguration()
+            .useProcessEngine(new StandaloneInMemProcessEngineConfiguration()
+                    .buildProcessEngine())
             .build();
 
     @Test
