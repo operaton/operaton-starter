@@ -144,7 +144,8 @@ type DU = 'RENOVATE' | 'DEPENDABOT' | undefined
 
 // Expected objects were derived from the PRE-restyle ConfigureView/useProjectForm behaviour:
 // `{ ...form }` passed to generate(), including the explicit `dependencyUpdater: undefined`
-// key and `deploymentTarget` only for PROCESS_ARCHIVE; githubActions forced false for archives.
+// key and `deploymentTarget` only for PROCESS_ARCHIVE; githubActions and dockerCompose forced false
+// for archives (an archive cannot run on its own, so the generator adds no Docker files to it).
 function expected(projectType: PT, buildSystem: BS, dependencyUpdater: DU): ProjectConfig {
   const base: ProjectConfig = {
     projectType,
@@ -155,7 +156,7 @@ function expected(projectType: PT, buildSystem: BS, dependencyUpdater: DU): Proj
     version: '1.0.0-SNAPSHOT',
     javaVersion: 21,
     dependencyUpdater,
-    dockerCompose: true,
+    dockerCompose: projectType !== 'PROCESS_ARCHIVE',
     githubActions: projectType !== 'PROCESS_ARCHIVE'
   }
   if (projectType === 'PROCESS_ARCHIVE') base.deploymentTarget = 'TOMCAT'
@@ -176,7 +177,7 @@ describe('ConfigureView generated ProjectConfig (unchanged by restyle)', () => {
           if (t === 'PROCESS_ARCHIVE') await ui.deployment(wrapper, 'TOMCAT')
           await ui.build(wrapper, b)
           await ui.java(wrapper, 21)
-          await ui.toggle(wrapper, 'Docker Compose')
+          if (t !== 'PROCESS_ARCHIVE') await ui.toggle(wrapper, 'Docker Compose')
           if (t !== 'PROCESS_ARCHIVE') await ui.toggle(wrapper, 'GitHub Actions')
           if (u) {
             await ui.toggle(wrapper, 'Dependency updates')
@@ -210,7 +211,12 @@ describe('ConfigureView query-string round trip (unchanged by restyle)', () => {
     const { wrapper, router } = await mountAt('/configure?' + new URLSearchParams(full).toString())
     await router.isReady()
     await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ ...full, version: '1.0.0-SNAPSHOT' })
+    // dockerCompose does not apply to a process archive, so the link is written back with it off
+    expect(router.currentRoute.value.query).toEqual({
+      ...full,
+      dockerCompose: 'false',
+      version: '1.0.0-SNAPSHOT'
+    })
     await ui.submit(wrapper)
     expect(generateProjectMock.mock.calls[0][0]).toStrictEqual({
       projectType: 'PROCESS_ARCHIVE',
@@ -222,7 +228,7 @@ describe('ConfigureView query-string round trip (unchanged by restyle)', () => {
       javaVersion: 25,
       deploymentTarget: 'STANDALONE_ENGINE',
       dependencyUpdater: 'DEPENDABOT',
-      dockerCompose: true,
+      dockerCompose: false,
       githubActions: false
     })
     wrapper.unmount()
@@ -323,10 +329,11 @@ describe('ConfigureView markup contract', () => {
     wrapper.unmount()
   })
 
-  it('hides the GitHub Actions switch for PROCESS_ARCHIVE and shows deployment target', async () => {
+  it('hides the GitHub Actions and Docker Compose switches for PROCESS_ARCHIVE and shows deployment target', async () => {
     const { wrapper } = await mountAt('/configure')
     await ui.type(wrapper, 'PROCESS_ARCHIVE')
     expect(wrapper.find('[role="switch"][aria-label="GitHub Actions"]').exists()).toBe(false)
+    expect(wrapper.find('[role="switch"][aria-label="Docker Compose"]').exists()).toBe(false)
     expect(wrapper.find('[role="radiogroup"][aria-label="Deployment target"]').exists()).toBe(true)
     expect(wrapper.find('[role="alert"]').text()).toContain('Deployment target is required')
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()

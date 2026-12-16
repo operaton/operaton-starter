@@ -168,6 +168,28 @@ describe('useProjectForm', () => {
       await nextTick()
       expect(form.githubActions).toBe(true)
     })
+
+    it('PROCESS_ARCHIVE forces dockerCompose off and restores it when switching back', async () => {
+      const { form } = useProjectForm()
+      form.dockerCompose = true
+      form.projectType = 'PROCESS_ARCHIVE'
+      await nextTick()
+      expect(form.dockerCompose).toBe(false)
+      form.projectType = 'DMN_PROJECT'
+      await nextTick()
+      expect(form.dockerCompose).toBe(true)
+    })
+
+    it('a shared PROCESS_ARCHIVE link with dockerCompose=true leaves dockerCompose off', async () => {
+      const { form, initFromQuery } = useProjectForm()
+      initFromQuery({
+        projectType: 'PROCESS_ARCHIVE',
+        deploymentTarget: 'TOMCAT',
+        dockerCompose: 'true'
+      })
+      await nextTick()
+      expect(form.dockerCompose).toBe(false)
+    })
   })
 
   describe('extensions (project tray → dependencies)', () => {

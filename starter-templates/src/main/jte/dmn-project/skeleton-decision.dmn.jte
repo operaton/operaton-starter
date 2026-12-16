@@ -4,11 +4,12 @@
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
              xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
              xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:operaton="http://operaton.org/schema/1.0/dmn"
              id="${config.artifactId()}-decisions"
              name="${config.projectName()} Decisions"
              namespace="http://operaton.org/schema/1.0/dmn">
 
-  <decision id="skeleton-decision" name="Skeleton Decision">
+  <decision id="skeleton-decision" name="Skeleton Decision" operaton:historyTimeToLive="P90D">
     <decisionTable id="DecisionTable_1" hitPolicy="FIRST">
       <input id="input_1" label="Category">
         <inputExpression id="inputExpression_1" typeRef="string">

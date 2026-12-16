@@ -126,6 +126,7 @@ public class GenerationEngine {
             case MAVEN -> {
                 addTemplateEntry(zos, "pom.xml",
                         "dmn-project/maven/pom.xml.jte", config);
+                addMavenWrapper(zos);
             }
             case GRADLE_GROOVY -> {
                 addTemplateEntry(zos, "build.gradle",
@@ -256,6 +257,8 @@ public class GenerationEngine {
                 "distributionPath=wrapper/dists\n" +
                 "distributionUrl=https\\://services.gradle.org/distributions/gradle-" +
                 org.operaton.dev.starter.templates.model.VersionConstants.GRADLE_VERSION + "-bin.zip\n" +
+                "networkTimeout=10000\n" +
+                "validateDistributionUrl=true\n" +
                 "zipStoreBase=GRADLE_USER_HOME\n" +
                 "zipStorePath=wrapper/dists\n";
         addEntry(zos, "gradle/wrapper/gradle-wrapper.properties",
@@ -272,11 +275,22 @@ public class GenerationEngine {
     private void addClasspathResource(ZipOutputStream zos, String entryPath,
                                        String resourcePath) throws IOException {
         try (var is = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
-            if (is != null) {
-                addEntry(zos, entryPath, is.readAllBytes());
-            } else {
-                addEntry(zos, entryPath, new byte[0]);
+            if (is == null) {
+                throw new IllegalStateException("Classpath resource '" + resourcePath
+                        + "' for project entry '" + entryPath + "' is missing from the generator");
             }
+            byte[] content = is.readAllBytes();
+            if (entryPath.endsWith(".cmd") || entryPath.endsWith(".bat")) {
+                // cmd.exe needs CRLF; the repository may store or check out these scripts with LF
+                content = toCrlf(content);
+            }
+            addEntry(zos, entryPath, content);
         }
+    }
+
+    private static byte[] toCrlf(byte[] content) {
+        String text = new String(content, java.nio.charset.StandardCharsets.UTF_8);
+        return text.replace("\r\n", "\n").replace("\n", "\r\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 }

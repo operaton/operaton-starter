@@ -514,6 +514,7 @@ const helpText: Record<string, string> = {
             @update:model-value="form.githubActions = $event"
           />
           <SwitchRow
+            v-if="form.projectType !== 'PROCESS_ARCHIVE'"
             id="switch-docker-compose"
             label="Docker Compose"
             :hint="helpText.dockerCompose"

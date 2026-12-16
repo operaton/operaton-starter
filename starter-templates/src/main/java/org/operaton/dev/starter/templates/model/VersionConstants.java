@@ -13,7 +13,7 @@ public final class VersionConstants {
     public static final String OPERATON_VERSION = "2.1.0";
 
     /** Gradle wrapper version used in generated Gradle projects. */
-    public static final String GRADLE_VERSION = "8.14";
+    public static final String GRADLE_VERSION = "9.9.4";
 
     /** Current Spring Boot version */
     public static final String SPRING_BOOT_VERSION = "4.0.6";

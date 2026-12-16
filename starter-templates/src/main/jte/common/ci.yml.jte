@@ -4,7 +4,7 @@
 @param ProjectConfig config
 !{var isMaven = config.buildSystem() == BuildSystem.MAVEN;}
 !{var isGradleKotlin = config.buildSystem() == BuildSystem.GRADLE_KOTLIN;}
-!{var buildCmd = isMaven ? "mvn verify --batch-mode" : "./gradlew build";}
+!{var buildCmd = isMaven ? "chmod +x ./mvnw && ./mvnw verify --batch-mode" : "chmod +x ./gradlew && ./gradlew build";}
 name: CI
 
 on:
