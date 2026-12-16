@@ -165,12 +165,14 @@ Rules:
 | `buildSystem` | no | enum | `maven` or `gradle` |
 | `runtime` | no | enum | `spring-boot`, `quarkus`, `plain-java`, or `other` |
 | `operatonVersion` | no | string | e.g., `"2.1.1"` or `"1.0.0-beta-5"` |
+| `compatibility` | no | list of minor versions | Operaton minors the entry works with, e.g. `[2.0, 2.1, 2.2]` (unquoted is fine: `2.10` stays `2.10`). When present, the detail page shows it as "Operaton version" instead of `operatonVersion`: one or two minors as a list (`2.1, 2.2`), more as a range (`2.0 - 2.2`) |
 | `javaVersion` | no | string | e.g., `"21"` or `"17+"` |
 | `complexity` | no | enum | `beginner`, `intermediate`, or `advanced` |
 | `tags` | no | list of `{label, category}` | Facets for filtering: see section below |
 | `integrations` | no | list of strings | Free-form: e.g., `[rest, dmn, kafka, external-task]` |
 | `bpmnConcepts` | no | list of strings | Covered patterns: e.g., `[user-task, exclusive-gateway, compensation]` |
 | `requires` | no | string | Free-form prerequisites, e.g., `"Java 21+, Docker (for Postgres)"` |
+| `technologies` | no | list of `{name, version?}` | External technologies an extension adapts (a connector's target system or protocol) with the client version it builds against, e.g. `- { name: "Apache Kafka", version: "4.4" }`. When present, the detail page shows them as "Requires" (`Apache Kafka 4.4`) instead of `requires`. An entry without `name` is ignored |
 | `authors` | no | list of `{name, url?}` | Author names and GitHub/website links |
 | `license` | no | SPDX ID | e.g., `"Apache-2.0"` |
 | `documentationUrl` | no | URL | Link to example README or docs site |

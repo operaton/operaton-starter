@@ -42,6 +42,11 @@ export interface Coordinate {
   version?: string
 }
 
+export interface Technology {
+  name: string
+  version?: string
+}
+
 export interface Example {
   id: string
   title: string
@@ -54,12 +59,14 @@ export interface Example {
   buildSystem?: 'maven' | 'gradle'
   runtime?: 'spring-boot' | 'quarkus' | 'plain-java' | 'other'
   operatonVersion?: string
+  operatonVersions?: string[]
   javaVersion?: string
   complexity?: 'beginner' | 'intermediate' | 'advanced'
   tags?: Tag[]
   integrations?: string[]
   bpmnConcepts?: string[]
   requires?: string
+  technologies?: Technology[]
   authors?: Author[]
   license?: string
   documentationUrl?: string

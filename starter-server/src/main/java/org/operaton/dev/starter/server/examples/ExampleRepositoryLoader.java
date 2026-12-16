@@ -8,6 +8,7 @@ import org.operaton.dev.starter.server.model.Coordinate;
 import org.operaton.dev.starter.server.model.Example;
 import org.operaton.dev.starter.server.model.Tag;
 import org.operaton.dev.starter.server.model.TagCategory;
+import org.operaton.dev.starter.server.model.Technology;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -393,21 +394,29 @@ public class ExampleRepositoryLoader {
                             .name(c.name()).label(c.label()).version(c.version()))
                     .toList());
         }
+        if (!parsedEx.operatonVersions().isEmpty()) {
+            example.operatonVersions(parsedEx.operatonVersions());
+        }
+        if (!parsedEx.technologies().isEmpty()) {
+            example.technologies(parsedEx.technologies().stream()
+                    .map(t -> new Technology().name(t.name()).version(t.version()))
+                    .toList());
+        }
         if (parsedEx.buildSystem() != null) {
             try { example.buildSystem(Example.BuildSystemEnum.fromValue(parsedEx.buildSystem())); }
-            catch (IllegalArgumentException e) { log.debug("Unknown buildSystem value: {}", parsedEx.buildSystem()); }
+            catch (IllegalArgumentException e) { log.warn("Unknown buildSystem value in entry '{}': {}", parsedEx.id(), parsedEx.buildSystem()); }
         }
         if (parsedEx.runtime() != null) {
             try { example.runtime(Example.RuntimeEnum.fromValue(parsedEx.runtime())); }
-            catch (IllegalArgumentException e) { log.debug("Unknown runtime value: {}", parsedEx.runtime()); }
+            catch (IllegalArgumentException e) { log.warn("Unknown runtime value in entry '{}': {}", parsedEx.id(), parsedEx.runtime()); }
         }
         if (parsedEx.complexity() != null) {
             try { example.complexity(Example.ComplexityEnum.fromValue(parsedEx.complexity())); }
-            catch (IllegalArgumentException e) { log.debug("Unknown complexity value: {}", parsedEx.complexity()); }
+            catch (IllegalArgumentException e) { log.warn("Unknown complexity value in entry '{}': {}", parsedEx.id(), parsedEx.complexity()); }
         }
         if (parsedEx.lastUpdated() != null) {
             try { example.lastUpdated(java.time.LocalDate.parse(parsedEx.lastUpdated())); }
-            catch (Exception e) { log.debug("Could not parse lastUpdated date: {}", parsedEx.lastUpdated()); }
+            catch (Exception e) { log.warn("Could not parse lastUpdated date in entry '{}': {}", parsedEx.id(), parsedEx.lastUpdated()); }
         }
         if (!parsedEx.tags().isEmpty()) {
             List<Tag> modelTags = parsedEx.tags().stream()

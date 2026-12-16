@@ -3,10 +3,14 @@ package org.operaton.dev.starter.server.examples;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.Tag;
+import org.yaml.snakeyaml.representer.Representer;
+import org.yaml.snakeyaml.resolver.Resolver;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -35,6 +39,28 @@ public class ExampleManifestParser {
     private static final String REQUIRED_API_VERSION_PREFIX = "operaton-starter/v1";
 
     /**
+     * A YAML loader that keeps floats and timestamps as strings: every manifest value is text, and
+     * {@code compatibility: [2.0, 2.10]} must not turn 2.10 into 2.1, nor {@code lastUpdated: 2026-06-10}
+     * into a {@code java.util.Date}.
+     */
+    static Yaml newYaml(LoaderOptions loaderOptions) {
+        return new Yaml(new SafeConstructor(loaderOptions), new Representer(new DumperOptions()),
+                new DumperOptions(), loaderOptions, new TextScalarResolver());
+    }
+
+    /** SnakeYAML's default resolver without the float and timestamp implicit types. */
+    private static final class TextScalarResolver extends Resolver {
+        @Override
+        protected void addImplicitResolvers() {
+            addImplicitResolver(Tag.BOOL, BOOL, "yYnNtTfFoO", 10);
+            addImplicitResolver(Tag.INT, INT, "-+0123456789");
+            addImplicitResolver(Tag.MERGE, MERGE, "<", 10);
+            addImplicitResolver(Tag.NULL, NULL, "~nN\0", 10);
+            addImplicitResolver(Tag.NULL, EMPTY, null, 10);
+        }
+    }
+
+    /**
      * Parses a manifest from raw YAML bytes.
      *
      * @param manifestBytes the YAML content as bytes
@@ -54,7 +80,7 @@ public class ExampleManifestParser {
             LoaderOptions loaderOptions = new LoaderOptions();
             loaderOptions.setCodePointLimit(CODE_POINT_LIMIT);
 
-            Yaml yaml = new Yaml(new SafeConstructor(loaderOptions));
+            Yaml yaml = newYaml(loaderOptions);
             String manifestContent = new String(manifestBytes, StandardCharsets.UTF_8);
 
             @SuppressWarnings("unchecked")
@@ -157,7 +183,7 @@ public class ExampleManifestParser {
         try {
             LoaderOptions loaderOptions = new LoaderOptions();
             loaderOptions.setCodePointLimit(CODE_POINT_LIMIT);
-            Object parsed = new Yaml(new SafeConstructor(loaderOptions))
+            Object parsed = newYaml(loaderOptions)
                     .load(new String(bytes, StandardCharsets.UTF_8));
             if (!(parsed instanceof Map<?, ?> map)) {
                 throw new ManifestRejected("invalid-entry");
@@ -238,7 +264,9 @@ public class ExampleManifestParser {
                 icon, longDescription, buildSystem, runtime, operatonVersion, javaVersion,
                 complexity, integrations, bpmnConcepts, requires, authors,
                 license, documentationUrl, demoVideoUrl, screenshots, lastUpdated, kind,
-                parseCoordinates(exampleMap, id, sourceRepo));
+                parseCoordinates(exampleMap, id, sourceRepo),
+                parseCompatibility(exampleMap, id, sourceRepo),
+                parseTechnologies(exampleMap, id, sourceRepo));
     }
 
     /**
@@ -316,6 +344,58 @@ public class ExampleManifestParser {
                 }
             } else if (tag != null) {
                 result.add(new ParsedManifest.Tag(tag.toString(), null));
+            }
+        }
+        return result;
+    }
+
+    private static final java.util.regex.Pattern MINOR_VERSION = java.util.regex.Pattern.compile("^[0-9]+\\.[0-9]+$");
+
+    /**
+     * Parses {@code compatibility}: a list of Operaton minor versions ({@code x.y}). A value that is not a list,
+     * or an entry that is not a minor version, is dropped with a warning.
+     */
+    private List<String> parseCompatibility(Map<String, Object> exampleMap, String id, String sourceRepo) {
+        Object value = exampleMap.get("compatibility");
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof List<?> list)) {
+            log.warn("Ignoring compatibility of '{}' in {}: not a list of minor versions: {}", id, sourceRepo, value);
+            return List.of();
+        }
+        List<String> result = new ArrayList<>();
+        for (Object item : list) {
+            if (item != null && MINOR_VERSION.matcher(item.toString()).matches()) {
+                result.add(item.toString());
+            } else {
+                log.warn("Dropping compatibility entry of '{}' in {}: not a minor version (x.y): {}", id, sourceRepo, item);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Parses {@code technologies}: a list of maps with a required {@code name} and an optional
+     * {@code version}. An entry that is not a map or has no name is dropped with a warning.
+     */
+    private List<ParsedManifest.Technology> parseTechnologies(Map<String, Object> exampleMap, String id, String sourceRepo) {
+        Object value = exampleMap.get("technologies");
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof List<?> list)) {
+            log.warn("Ignoring technologies of '{}' in {}: not a list", id, sourceRepo);
+            return List.of();
+        }
+        List<ParsedManifest.Technology> result = new ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> map && map.get("name") != null && !map.get("name").toString().isBlank()) {
+                Object version = map.get("version");
+                result.add(new ParsedManifest.Technology(map.get("name").toString(),
+                        version == null ? null : version.toString()));
+            } else {
+                log.warn("Dropping technology of '{}' in {} without a name: {}", id, sourceRepo, item);
             }
         }
         return result;
