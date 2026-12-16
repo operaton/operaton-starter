@@ -46,6 +46,15 @@ public record ParsedManifest(
     ) {}
 
     /**
+     * An external technology an extension adapts (e.g. a connector's target system), with the client
+     * version it builds against; {@code version} may be null.
+     */
+    public record Technology(
+            String name,
+            String version
+    ) {}
+
+    /**
      * Install coordinates of an extension: {@code type} is maven, npm, pypi, crates or go;
      * {@code name} is {@code groupId:artifactId} for maven, otherwise the package/module name.
      */
@@ -79,10 +88,26 @@ public record ParsedManifest(
             List<String> screenshots,
             String lastUpdated,
             String kind,
-            List<Coordinate> coordinates
+            List<Coordinate> coordinates,
+            List<String> operatonVersions,
+            List<Technology> technologies
     ) {
         /** Kind of a gallery entry: example (default), connector, plugin or client-sdk. */
         public static final String DEFAULT_KIND = "example";
+
+        /** Constructor for entries without compatibility list and technologies. */
+        public Example(String id, String title, String shortDescription, String path, List<Tag> tags,
+                String icon, String longDescription, String buildSystem, String runtime,
+                String operatonVersion, String javaVersion, String complexity,
+                List<String> integrations, List<String> bpmnConcepts, String requires,
+                List<Author> authors, String license, String documentationUrl,
+                String demoVideoUrl, List<String> screenshots, String lastUpdated, String kind,
+                List<Coordinate> coordinates) {
+            this(id, title, shortDescription, path, tags, icon, longDescription, buildSystem, runtime,
+                    operatonVersion, javaVersion, complexity, integrations, bpmnConcepts, requires, authors,
+                    license, documentationUrl, demoVideoUrl, screenshots, lastUpdated, kind, coordinates,
+                    List.of(), List.of());
+        }
 
         /** Backwards-compatible constructor for entries without a kind (defaults to example). */
         public Example(String id, String title, String shortDescription, String path, List<Tag> tags,

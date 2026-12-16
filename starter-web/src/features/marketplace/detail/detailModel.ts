@@ -88,16 +88,47 @@ export interface CompatRow {
   value: string
 }
 
-/** Compatibility rows; a value the entry does not carry has no row. */
+/** Orders minor versions ("2.10" after "2.9") by their numeric parts. */
+function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map(Number)
+  const pb = b.split('.').map(Number)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
+/**
+ * The compatible Operaton versions for display: one or two as a list ("2.1, 2.2"), more as a range
+ * from the oldest to the newest ("2.0 - 2.2").
+ */
+export function formatVersionRange(versions: readonly string[]): string {
+  const sorted = [...new Set(versions)].sort(compareVersions)
+  if (sorted.length > 2) return `${sorted[0]} - ${sorted[sorted.length - 1]}`
+  return sorted.join(', ')
+}
+
+/** "Apache Kafka 3.9, Confluent Schema Registry": each technology with its version, when known. */
+export function formatTechnologies(technologies: NonNullable<Example['technologies']>): string {
+  return technologies.map((t) => (t.version ? `${t.name} ${t.version}` : t.name)).join(', ')
+}
+
+/**
+ * Compatibility rows; a value the entry does not carry has no row. The Operaton version comes from
+ * the compatibility list when the entry has one; Requires names the adapted technologies when the
+ * entry has them, else the free-form requires text.
+ */
 export function compatibilityRows(entry: Example): CompatRow[] {
   const rows: CompatRow[] = []
   const add = (label: string, value: string | number | undefined) => {
     if (value !== undefined && value !== '') rows.push({ label, value: String(value) })
   }
-  add('Operaton version', entry.operatonVersion)
+  const versions = entry.operatonVersions
+  add('Operaton version', versions?.length ? formatVersionRange(versions) : entry.operatonVersion)
   add('Java', entry.javaVersion)
   add('Runtime', entry.runtime)
-  add('Build system', entry.buildSystem)
-  add('Requires', entry.requires)
+  const technologies = entry.technologies
+  add('Requires', technologies?.length ? formatTechnologies(technologies) : entry.requires)
   return rows
 }

@@ -307,6 +307,33 @@ class ExampleRepositoryLoaderTest {
     }
 
     @Test
+    void compatibility_and_technologies_are_mapped_and_absent_when_empty() throws Exception {
+        var bytes = "kafka".getBytes();
+        var base = parsedEx("kafka", null, "connector");
+        var kafka = new ParsedManifest.Example(base.id(), base.title(), base.shortDescription(), base.path(),
+                base.tags(), null, null, null, null, "2.2", null, null, List.of(), List.of(), null, List.of(),
+                null, null, null, List.of(), null, "connector", List.of(),
+                List.of("2.0", "2.1", "2.2"),
+                List.of(new ParsedManifest.Technology("Apache Kafka", "4.4"),
+                        new ParsedManifest.Technology("JDBC", null)));
+        when(fetcher.fetchDescriptor("owner", "repo", "sha1", "connectors/kafka/extension.yml")).thenReturn(bytes);
+        when(parser.parseIncluded(bytes, "owner/repo", true)).thenReturn(kafka);
+
+        var examples = loadWithIncludes(".operaton-starter.yml",
+                List.of(new ParsedManifest.Include("connectors/kafka/extension.yml", true)));
+
+        var mapped = examples.stream().filter(e -> "kafka".equals(e.getId())).findFirst().orElseThrow();
+        assertEquals(List.of("2.0", "2.1", "2.2"), mapped.getOperatonVersions());
+        assertEquals(2, mapped.getTechnologies().size());
+        assertEquals("Apache Kafka", mapped.getTechnologies().get(0).getName());
+        assertEquals("4.4", mapped.getTechnologies().get(0).getVersion());
+        assertNull(mapped.getTechnologies().get(1).getVersion());
+        var inline = examples.stream().filter(e -> "inline".equals(e.getId())).findFirst().orElseThrow();
+        assertTrue(inline.getOperatonVersions() == null || inline.getOperatonVersions().isEmpty());
+        assertTrue(inline.getTechnologies() == null || inline.getTechnologies().isEmpty());
+    }
+
+    @Test
     void include_path_is_relative_to_included_file_dir_and_descriptor_dir() throws Exception {
         var bytes = "s3".getBytes();
         when(fetcher.fetchDescriptor("owner", "repo", "sha1", "ext/connectors/s3/extension.yml")).thenReturn(bytes);

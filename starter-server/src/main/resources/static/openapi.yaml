@@ -664,6 +664,18 @@ components:
         version:
           type: string
           description: Optional version; when absent, consult the extension's documentation
+    Technology:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Product or protocol name as its vendor writes it
+          example: Apache Kafka
+        version:
+          type: string
+          description: Version of the client the extension builds against (optional)
+          example: "3.9"
     Example:
       type: object
       required:
@@ -724,6 +736,14 @@ components:
           type: string
           description: Operaton version required by the example
           example: "1.0.0-beta-5"
+        operatonVersions:
+          type: array
+          items:
+            type: string
+          description: >
+            Operaton minor versions the entry is compatible with, from the manifest's
+            `compatibility` list (oldest first). Absent when the manifest has none.
+          example: ["2.0", "2.1", "2.2"]
         javaVersion:
           type: string
           description: Java version required by the example
@@ -754,6 +774,13 @@ components:
           type: string
           description: Free-form prerequisites
           example: Java 21+
+        technologies:
+          type: array
+          items:
+            $ref: "#/components/schemas/Technology"
+          description: >
+            External technologies an extension adapts (a connector's target system or protocol),
+            each with the client version it builds against. Absent when the manifest has none.
         authors:
           type: array
           items:

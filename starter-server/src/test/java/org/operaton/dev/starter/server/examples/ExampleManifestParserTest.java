@@ -350,6 +350,90 @@ class ExampleManifestParserTest {
         assertEquals("1.0.0", c.get(1).version());
     }
 
+    private static final String EXTENSION_ENTRY = """
+            id: kafka
+            kind: connector
+            title: Kafka
+            shortDescription: d
+            compatibility: [2.0, 2.9, 2.10]
+            since: 2.2
+            operatonVersion: "2.10"
+            javaVersion: 21
+            lastUpdated: 2026-06-10
+            technologies:
+              - { name: "Apache Kafka", version: 4.4 }
+              - { name: "Confluent Schema Registry" }
+              - { version: "1.0" }
+              - "not a map"
+            """;
+
+    /** Both YAML loaders (descriptor and included entry) keep version- and date-like scalars as text. */
+    private static java.util.stream.Stream<ParsedManifest.Example> extensionEntryViaBothLoaders() throws ManifestRejected {
+        var parser = new ExampleManifestParser();
+        var descriptor = "apiVersion: operaton-starter/v1\nextensions:\n  - "
+                + EXTENSION_ENTRY.strip().replace("\n", "\n    ") + "\n";
+        var viaDescriptor = parser.parse(descriptor.getBytes(StandardCharsets.UTF_8), "o/r", "sha").examples().getFirst();
+        var viaInclude = parser.parseIncluded(EXTENSION_ENTRY.getBytes(StandardCharsets.UTF_8), "o/r", true);
+        return java.util.stream.Stream.of(viaDescriptor, viaInclude);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("extensionEntryViaBothLoaders")
+    void compatibilityKeepsMinorVersionsAsWritten(ParsedManifest.Example e) {
+        assertEquals(java.util.List.of("2.0", "2.9", "2.10"), e.operatonVersions());
+        assertEquals("2.10", e.operatonVersion());
+        assertEquals("21", e.javaVersion());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("extensionEntryViaBothLoaders")
+    void unquotedLastUpdatedStaysAnIsoDate(ParsedManifest.Example e) {
+        assertEquals("2026-06-10", e.lastUpdated());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("extensionEntryViaBothLoaders")
+    void technologiesAreParsedAndEntriesWithoutNameDropped(ParsedManifest.Example e) {
+        assertEquals(java.util.List.of(
+                new ParsedManifest.Technology("Apache Kafka", "4.4"),
+                new ParsedManifest.Technology("Confluent Schema Registry", null)), e.technologies());
+    }
+
+    @Test
+    void entryWithoutCompatibilityOrTechnologiesHasEmptyLists() throws ManifestRejected {
+        var e = parseYaml("""
+                apiVersion: operaton-starter/v1
+                examples:
+                  - { id: a, title: A, shortDescription: d, technologies: "Kafka" }
+                """).examples().getFirst();
+        assertTrue(e.operatonVersions().isEmpty());
+        assertTrue(e.technologies().isEmpty());
+    }
+
+    @Test
+    void compatibilityKeepsOnlyMinorVersionsAndIgnoresAScalar() throws ManifestRejected {
+        var m = parseYaml("""
+                apiVersion: operaton-starter/v1
+                examples:
+                  - { id: a, title: A, shortDescription: d, compatibility: [2.0, "2.1.1", latest, 2.2] }
+                  - { id: b, title: B, shortDescription: d, compatibility: "2.0 - 2.2" }
+                """).examples();
+        assertEquals(java.util.List.of("2.0", "2.2"), m.get(0).operatonVersions());
+        assertTrue(m.get(1).operatonVersions().isEmpty());
+    }
+
+    @Test
+    void booleansNullsAndIntegersStillResolve() throws ManifestRejected {
+        var e = parseYaml("""
+                apiVersion: operaton-starter/v1
+                examples:
+                  - { id: a, title: A, shortDescription: d, javaVersion: 17, requires: ~, icon: true }
+                """).examples().getFirst();
+        assertEquals("17", e.javaVersion());
+        assertNull(e.requires());
+        assertEquals("true", e.icon());
+    }
+
     private ParsedManifest parseYaml(String yaml) throws ManifestRejected {
         return parser.parse(yaml.getBytes(StandardCharsets.UTF_8), "o/r", "sha");
     }

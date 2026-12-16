@@ -3,6 +3,8 @@ import type { Example } from '@/generated/types'
 import {
   compatibilityRows,
   examplesUsing,
+  formatTechnologies,
+  formatVersionRange,
   findEntry,
   oftenUsedTogether,
   sameEntry
@@ -96,7 +98,7 @@ describe('compatibilityRows', () => {
   it('has no rows for an entry without compatibility data', () => {
     expect(compatibilityRows(ex('a'))).toEqual([])
   })
-  it('lists present values in order, skipping empty strings and empty requires', () => {
+  it('lists present values in order, skipping empty strings, empty requires and the build system', () => {
     expect(
       compatibilityRows(
         ex('a', {
@@ -109,13 +111,61 @@ describe('compatibilityRows', () => {
       )
     ).toEqual([
       { label: 'Operaton version', value: '1.0.0' },
-      { label: 'Java', value: '21' },
-      { label: 'Build system', value: 'maven' }
+      { label: 'Java', value: '21' }
     ])
   })
   it('shows the free-form requires string as is', () => {
     expect(compatibilityRows(ex('a', { requires: 'Operaton 2.0, 2.1, 2.2' }))).toEqual([
       { label: 'Requires', value: 'Operaton 2.0, 2.1, 2.2' }
     ])
+  })
+  it('shows the compatibility list as a range instead of the single operatonVersion', () => {
+    expect(
+      compatibilityRows(
+        ex('a', { operatonVersion: '2.2', operatonVersions: ['2.0', '2.1', '2.2'] })
+      )
+    ).toEqual([{ label: 'Operaton version', value: '2.0 - 2.2' }])
+  })
+  it('falls back to operatonVersion for an empty compatibility list', () => {
+    expect(compatibilityRows(ex('a', { operatonVersion: '2.2', operatonVersions: [] }))).toEqual([
+      { label: 'Operaton version', value: '2.2' }
+    ])
+  })
+  it('shows the adapted technologies as Requires, taking precedence over requires', () => {
+    expect(
+      compatibilityRows(
+        ex('a', {
+          requires: 'Operaton 2.0, 2.1, 2.2',
+          technologies: [{ name: 'Apache Kafka', version: '3.9' }]
+        })
+      )
+    ).toEqual([{ label: 'Requires', value: 'Apache Kafka 3.9' }])
+  })
+  it('falls back to requires for an empty technologies list', () => {
+    expect(compatibilityRows(ex('a', { requires: 'Java 21+', technologies: [] }))).toEqual([
+      { label: 'Requires', value: 'Java 21+' }
+    ])
+  })
+})
+
+describe('formatVersionRange', () => {
+  it.each([
+    [['2.2'], '2.2'],
+    [['2.1', '2.2'], '2.1, 2.2'],
+    [['2.0', '2.1', '2.2'], '2.0 - 2.2'],
+    [['2.2', '2.0', '2.1'], '2.0 - 2.2'],
+    [['2.9', '2.10', '2.8'], '2.8 - 2.10'],
+    [['2.2', '2.2'], '2.2'],
+    [[], '']
+  ])('%j -> %s', (versions, expected) => {
+    expect(formatVersionRange(versions)).toBe(expected)
+  })
+})
+
+describe('formatTechnologies', () => {
+  it('joins name and version, and omits a missing version', () => {
+    expect(formatTechnologies([{ name: 'Apache Kafka', version: '3.9' }, { name: 'JDBC' }])).toBe(
+      'Apache Kafka 3.9, JDBC'
+    )
   })
 })
