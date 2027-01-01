@@ -11,3 +11,10 @@ spring.datasource.password=
 
 # Operaton configuration
 operaton.bpm.auto-deployment-enabled=true
+
+# Demo admin login for Cockpit/Tasklist (http://localhost:${config.serverPort()}/operaton) — change before production
+operaton.bpm.admin-user.id=admin
+operaton.bpm.admin-user.password=admin
+operaton.bpm.admin-user.firstName=Admin
+
+operaton.bpm.filter.create=All Tasks

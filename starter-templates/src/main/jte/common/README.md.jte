@@ -56,7 +56,7 @@ docker-compose up --build
 
 The Operaton Cockpit is available at: http://localhost:${config.serverPort()}/operaton
 
-On first start you will be asked to set up an admin user account.
+Log in with the demo user `admin` / `admin` (configured in `src/main/resources/application.properties`; change it before production).
 @endif
 
 ## What to Do Next

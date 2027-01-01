@@ -50,7 +50,6 @@ public enum ProjectType {
                     "org.springframework.boot:spring-boot-dependencies",
                     OPERATON_BOM,
                     "org.operaton.bpm.springboot:operaton-bpm-spring-boot-starter-webapp",
-                    OPERATON_STARTER,
                     SPRING_BOOT_STARTER_WEB,
                     SPRING_BOOT_STARTER_ACTUATOR,
                     H2,
